@@ -35,6 +35,7 @@ This document separates **source-level checks**, **unit tests**, **integration r
 | A3 MediaAsk | Partial | Token bucket, static ordering guard; no complete handler/queued-callback flood stress run. |
 | A5 log safety | Improved, tests/builds green | New sanitization at three call sites and CI regression checks; not full-host output audit. |
 | E2 image pipeline | Pass (PNG/JPEG) | WebP CI decode unverified. |
+| Video posts | Partial | Core type and size checks pass. Opened from the card on one instance. Peer-to-peer transfer unproven; WebM and the composer messages not verified on screen. |
 | E3 public multi-node | Pass on shared-network manual Actions #2 | Signed topic, cross-peer reply, restart/catch-up. |
 | E3 private forum | Pass on shared-network manual Actions #2 | Three independent synthetic identities, member sync and non-member isolation. |
 | Linux/macOS module builds | Pass on CI | Platform build is not release installer acceptance testing. |
