@@ -46,6 +46,7 @@ ColumnLayout {
             id: slot
             required property var modelData
             required property int index
+            readonly property bool isVideo: (modelData.mime || "").indexOf("video/") === 0
             readonly property var st: cards.store.mediaState(cards.postId, index)
             readonly property bool full: st.state === "done" && picture.status === Image.Ready
             readonly property bool previewOnly: !full && (st.previewUrl || "").length > 0
@@ -55,10 +56,12 @@ ColumnLayout {
             // a SandboxImages provider instead. Without one (an older Basecamp, or
             // a plain standalone run) the data URL is used as it is.
             readonly property bool sandboxed: typeof SandboxImages !== "undefined"
-            readonly property string rawImage: st.state === "done" ? st.detail : (st.previewUrl || "")
+            // A video's "detail" is a file URL for the system player: never an Image source.
+            readonly property string rawImage: isVideo ? "" : (st.state === "done" ? st.detail : (st.previewUrl || ""))
             property int attempt: 0          // asking Basecamp for the picture again
             property bool retried: false
             property bool retrying: false
+            property string openError: ""
             // What the Image loads. Empty when there is nothing yet, and also when
             // Basecamp will not keep the picture: its image memory is full, or it
             // is not a JPEG or PNG.
@@ -70,6 +73,12 @@ ColumnLayout {
             readonly property bool refused: sandboxed && rawImage.length > 0 && shownSource.length === 0
             // The picture can't be drawn here: say so instead of showing a blank box.
             readonly property bool cantShow: refused || picture.status === Image.Error
+            // Hands the downloaded video to the system player (the backend runs it).
+            function openVideo() {
+                slot.openError = "";
+                cards.store.call(cards.store.backend.openVideo(slot.st.detail), null,
+                                 function (e) { slot.openError = e; });
+            }
             function register() {
                 // Tell the store which pictures this screen holds, so Basecamp
                 // can let go of them when the thread closes.
@@ -175,7 +184,47 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.margins: 14
                     spacing: 12
-                    Icon { name: "image"; size: 20; color: Ui.text2 }
+                    Icon { visible: !slot.isVideo; name: "image"; size: 20; color: Ui.text2 }
+                    Rectangle {   // a video's stand-in for a thumbnail
+                        visible: slot.isVideo
+                        Layout.preferredWidth: 96
+                        Layout.preferredHeight: 64
+                        radius: Ui.radius.m
+                        color: Qt.rgba(0, 0, 0, 0.35)
+                        border.width: 1
+                        border.color: Ui.borderStrong
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 30; height: 30; radius: 15
+                            color: Qt.rgba(1, 1, 1, 0.12)
+                            border.width: 1
+                            border.color: Ui.text3
+                            Text {
+                                textFormat: Text.PlainText
+                                anchors.centerIn: parent
+                                anchors.horizontalCenterOffset: 1
+                                text: "▶"
+                                font.pixelSize: 12
+                                color: Ui.text2
+                            }
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 5
+                            text: slot.modelData.mime === "video/webm" ? "WebM" : "MP4"
+                            font.family: Ui.mono
+                            font.pixelSize: 10
+                            color: Ui.text3
+                        }
+                        MouseArea {   // once downloaded, the picture opens it too
+                            anchors.fill: parent
+                            enabled: slot.st.state === "done"
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: slot.openVideo()
+                        }
+                    }
                     Text {
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
@@ -183,7 +232,7 @@ ColumnLayout {
                         text: {
                             cards.tick;
                             var s = slot.st;
-                            var what = "image · " + cards.store.sizeText(slot.modelData.size);
+                            var what = (slot.isVideo ? "video · " : "image · ") + cards.store.sizeText(slot.modelData.size);
                             if (!slot.modelData.ok) return "an attachment this version can't show";
                             if (slot.refused && !slot.retried)
                                 return what + " · can't be shown now: Basecamp's image memory is full, or this "
@@ -204,13 +253,20 @@ ColumnLayout {
                                          : "fetching";
                                 return what + " · " + step + " · " + secs + " s";
                             }
-                            if (s.state === "done") return what + " · showing…";
+                            if (slot.isVideo && slot.openError.length > 0) return what + " · " + slot.openError;
+                            if (s.state === "done") return what + (slot.isVideo ? " · downloaded, ready to open" : " · showing…");
                             if (s.state === "failed") return s.detail + " · click to try again";
-                            return what + " · waiting for its preview · click to load";
+                            return what + (slot.isVideo ? " · click to download" : " · waiting for its preview · click to load");
                         }
                         font.family: Ui.mono
                         font.pixelSize: Ui.size.caption
                         color: slot.st.state === "failed" ? Ui.failedText : Ui.text2
+                    }
+                    FButton {
+                        visible: slot.isVideo && slot.st.state === "done"
+                        text: "open video"
+                        kind: "outline"
+                        onClicked: slot.openVideo()
                     }
                 }
                 MouseArea {

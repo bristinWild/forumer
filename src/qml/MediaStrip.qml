@@ -16,7 +16,8 @@ ColumnLayout {
     property string error: ""
 
     readonly property var items: { strip.store.mediaJson; return strip.store.attachments(strip.group); }
-    readonly property bool full: items.length >= 4
+    readonly property bool hasVideo: items.some(function (a) { return (a.mime || "").indexOf("video/") === 0; })
+    readonly property bool full: items.length >= 4 || hasVideo
     readonly property bool hasPicker: strip.store.media.picker === true
     readonly property bool picking: strip.store.media.picking === strip.group
     readonly property string notice: strip.store.media.noticeGroup === strip.group ? (strip.store.media.notice || "") : ""
@@ -42,9 +43,9 @@ ColumnLayout {
             kind: "outline"
             icon: "image"
             implicitHeight: 40
-            text: strip.picking ? "choose in the picker…" : strip.full ? "4 images attached" : "attach images"
+            text: strip.picking ? "choose in the picker…" : strip.hasVideo ? "video attached" : strip.full ? "4 images attached" : "attach images or a video"
             enabled: strip.store.canCompose && !strip.full && !strip.picking
-            tooltip: "JPEG, PNG or WebP · up to 4 · re-encoded on this device, so location and camera details never leave it"
+            tooltip: "JPEG, PNG or WebP up to 4, or one MP4 or WebM video up to 25 MB · pictures are re-encoded on this device so location and camera details never leave it; a video is sent as it is"
             onClicked: {
                 strip.error = "";
                 if (strip.hasPicker)
@@ -57,7 +58,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             Layout.fillWidth: true
             text: strip.items.length > 0 ? strip.store.attachmentNote(strip.group)
-                                         : "or drop them here · JPEG, PNG, WebP · up to 4"
+                                         : "or drop them here · JPEG, PNG, WebP up to 4 · or one MP4 or WebM video up to 25 MB"
             elide: Text.ElideRight
             font.family: Ui.mono
             font.pixelSize: Ui.size.caption
@@ -110,6 +111,27 @@ ColumnLayout {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     opacity: tile.modelData.state === "ready" ? 1 : 0.55
+                }
+                Column {   // a video has no thumbnail
+                    anchors.centerIn: parent
+                    visible: (tile.modelData.mime || "").indexOf("video/") === 0
+                    spacing: 4
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "video"
+                        font.family: Ui.mono
+                        font.pixelSize: Ui.size.caption
+                        color: Ui.text2
+                    }
+                    Text {
+                        textFormat: Text.PlainText
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: tile.modelData.mime === "video/webm" ? "WebM" : "MP4"
+                        font.family: Ui.mono
+                        font.pixelSize: 11
+                        color: Ui.text3
+                    }
                 }
                 Rectangle {   // state, along the bottom
                     anchors.left: parent.left

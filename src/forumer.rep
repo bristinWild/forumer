@@ -110,6 +110,7 @@ class Forumer
     // the view down) and attach what is chosen, as attachImage does. "" if it
     // opened; mediaJson "picking" names the composer while it is open.
     SLOT(QString pickImages(QString group, QString forum))
+    SLOT(QString openVideo(QString url))
 
     // Fetch image `index` of post `postId`. "" if started (or already here);
     // the outcome arrives as mediaLoaded.
