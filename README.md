@@ -1,6 +1,6 @@
 # Forumer
 
-> **v0.2.7:** [Release notes](docs/releases/v0.2.7.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows x86_64 is packaged but experimental: it has not been installed or run in a Windows Basecamp. Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
+> **v0.3.0, for Logos Testnet v0.4:** [Release notes](docs/releases/v0.3.0.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows is not supported yet: Delivery 0.4.0 does not load on Windows (there are no RLN builds for it). Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
 
 **A private, serverless discussion forum for Logos Basecamp.**
 
@@ -86,7 +86,7 @@ nix run            # run Forumer in a standalone Basecamp window
 
 The first build downloads the Logos modules (delivery, storage) and can take a while.
 
-Build inputs: logos-module-builder **0.3.2**, delivery_module **v0.3.0** (build-time API input), storage_module **v3.0.0**. The v0.2.7 module metadata declares **Delivery >=0.3.0** and **Storage ~3.0.0** as runtime dependencies, for the 0.3 module generation that current Basecamp runs (0.2 modules don't load in 0.3).
+Build inputs: logos-module-builder **0.3.2**, delivery_module **v0.4.0**, storage_module **v3.1.0**. The v0.3.0 module metadata declares **Delivery ~0.4.0** and **Storage ~3.1.0** as runtime dependencies, for Logos Testnet v0.4 and Basecamp 0.4.0.
 
 On macOS the first launch asks whether to accept incoming network connections: choose **Allow** (the delivery and storage nodes listen for peers).
 
@@ -97,6 +97,16 @@ On macOS the first launch asks whether to accept incoming network connections: c
 ```
 
 This starts two independent instances, each with its own data folder (`~/forumer-test/a` and `~/forumer-test/b`, set through `LOGOS_USER_DIR`). They have separate accounts, post logs and network identities, so they behave like two different people. Set `FORUMER_TEST_DIR` to use another folder.
+
+
+On macOS, `nix run` and `./scripts/two-instances.sh` did not work on the Mac we tested 0.3.0 on (the build failed at the Metal shader compiler). There, the end-to-end test used the Basecamp 0.4.0 Portable build, started once per instance, each in its own Terminal tab:
+
+```bash
+FORUMER_NETWORK=logos.dev /path/to/LogosBasecamp.app/Contents/MacOS/LogosBasecamp --user-dir ~/bc-a
+FORUMER_NETWORK=logos.dev /path/to/LogosBasecamp.app/Contents/MacOS/LogosBasecamp --user-dir ~/bc-b
+```
+
+Install the Forumer package in each window and create one account in each. Every folder keeps its own modules, plugins and data. To get a `backend.log` of the sync activity, create an empty file named `debug-log` in `<folder>/module_data/forumer/` before starting.
 
 > Never run two instances on the **same** data folder: they would share one post log and one network identity.
 
@@ -120,15 +130,14 @@ Forumer is served pre-built from its own Logos module catalog, [`bristinWild/bri
    ```
    https://apps.bristinborah.com/logos-repo.json
    ```
-2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (>=0.3.0) and `storage_module` (~3.0.0); see [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
+2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (~0.4.0) and `storage_module` (~3.1.0); Package Manager installs the RLN modules that Delivery 0.4 depends on. See [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
 3. Open **Forumer** from the sidebar.
 
-Packages are built for macOS (Apple silicon) and Linux (x86_64).
+Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.0 needs Basecamp 0.4.0 or later; on Delivery 0.3.x use Forumer 0.2.7.
 
 **If the install says "Download failed".** Basecamp downloads `delivery_module` (about 100 MB) from GitHub with the app, and on a slow connection its downloader can give up before it finishes. Two things help:
 
-- Leave the **optional** modules the install dialog preselects unticked (the RLN modules and `libp2p`). Forumer doesn't need them on `logos.dev`; they only add to the download.
-- Install from files instead with `lgpm`, the Logos package manager's command line. Download `forumer-<version>-<platform>.lgx` from this repo's [Releases](https://github.com/bristinWild/forumer/releases) and the matching `delivery_module` and `storage_module` packages from the official Logos catalog, then, with Basecamp closed:
+**If the install says "Download failed".** Basecamp downloads `delivery_module` (about 100 MB) from GitHub with the app, and on a slow connection its downloader can give up before it finishes. Delivery 0.4 also brings the RLN modules (`rln_module`, `rln_lez_module`, `membership_allocation_client_module`), even on `logos.dev`, so there is more to download than before. Leave them ticked. If it keeps failing, install from files instead with `lgpm`, the Logos package manager's command line. Download  `forumer-<version>-<platform>.lgx` from this repo's [Releases](https://github.com/bristinWild/forumer/releases) and the matching `delivery_module` and `storage_module` packages from the official Logos catalog, then, with Basecamp closed:
 
   ```bash
   lgpm --modules-dir    ~/.local/share/Logos/LogosBasecamp/modules \
@@ -386,7 +395,7 @@ Pictures go through **Logos Storage**; posts only carry references to them (`lib
 | Network | What it is | Default |
 |---|---|---|
 | `logos.dev` | Logos devnet, open to anyone | ✅ |
-| `logos.test` | Official testnet; Delivery v0.3 runs RLN rate limiting there. With the pinned delivery_module v0.3.0 the node only starts with an active RLN membership registered on the LEZ testnet (from v0.3.1, delivery_module's docs say a membership is needed only to send) | |
+| `logos.test` | Official testnet; Delivery runs RLN rate limiting there, so sending needs an RLN membership. For Testnet v0.4 a new membership has to be registered on LEZ v0.4.1 | |
 
 Choose in **Settings → choose network** (takes effect after a restart; saved in the instance's data folder as `network`). For testing, `FORUMER_NETWORK=logos.test` overrides it. The two are separate networks: you only see people on the same one. Settings → network shows the one in use.
 
@@ -549,7 +558,7 @@ All 18 findings from the code review of 0.2.2 are fixed in 0.2.3:
 forumer/
 ├── flake.nix, metadata.json     Logos module build (logos-module-builder 0.3.2)
 ├── CMakeLists.txt
-├── assets/icon.png
+├── icons/icon.png               package icon, kept outside assets/ (see docs/releases/v0.3.0.md)
 ├── .github/workflows/
 │   ├── ci.yml                   unit and view tests, module build on Linux and macOS
 │   └── release.yml              .lgx packages attached to a GitHub release on a v* tag
@@ -593,23 +602,22 @@ Backend logs are prefixed `[forumer backend]` on the host's stderr.
 
 ### Delivery Module Compatibility
 
-Forumer v0.2.7 declares **Delivery Module >=0.3.0** and **Storage Module ~3.0.0** as runtime dependencies in `metadata.json`.
+Forumer v0.3.0 targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.4.0** and **Storage Module ~3.1.0** as runtime dependencies in `metadata.json`, and `flake.nix` pins the same versions (Delivery v0.4.0, Storage v3.1.0) for the build.
 
-**Tested configurations**
-- **Delivery v0.3.0**, the version pinned in `flake.nix`: a development build run with `nix run` on macOS arm64, on `logos.dev`. A post settles as sent, history is fetched from the store nodes, and two instances exchange posts in a private forum.
-- **Delivery v0.4.0 and Storage v3.0.2**, the v0.2.6 checks (the code is unchanged): topic publishing and cross-profile synchronisation, image previews and full-image rendering, cross-profile image visibility, image persistence after application restart, and the Basecamp QML sandbox regression tests (14/14 passed).
+**What Delivery 0.4 changes for Forumer**
+- Delivery 0.4.0 depends on the RLN modules (`rln_module`, `rln_lez_module`, `membership_allocation_client_module`), on `logos.dev` too. Package Manager installs them as dependencies.
+- `send` returns the message hash, and the send events lead with it. Forumer keys each post on whatever `send` returns and reads the first event argument, so no change was needed there.
+- A send can now be refused up front (for example `NotConnected` or `RateLimited`) with no event. Forumer keeps such a post pending and retries it with backoff; other errors mark it failed, and it stays available for retry.
+- The store nodes of `logos.dev` and `logos.test` were redeployed for Testnet v0.4. `storePeers()` lists the new ones; `FORUMER_STORE_PEERS` overrides them.
 
-**Not tested:** installing the package from the catalogue on a Basecamp whose only Delivery module is 0.3.x, and images on Delivery 0.3.x.
-
-**Why the range is `>=0.3.0`.** The newest stable Delivery module in the official catalogue is v0.3.3. Delivery v0.4.0 exists only as a release candidate, so v0.2.6 (which required `~0.4.0`) showed a conflict on the Delivery row in Package Manager. Forumer keys each send on whatever `send` returns and reads the first event argument, so the same code handles the request id of 0.3.x and the message hash of 0.4.x. The range has no upper bound, so a later Delivery release that changes `send` or its events could break Forumer.
+**Not supported**
+- **Delivery 0.3.x.** The store-sync wire format of 0.4 is not compatible with it. Use Forumer 0.2.7 there.
+- **Windows.** Delivery 0.4.0 has no Windows build with RLN, so it does not load there.
 
 **If Package Manager shows DOWNGRADE** on the Delivery row, the install would replace a newer Delivery module that you already have. Do not force it. Install the release `.lgx` from [Releases](https://github.com/bristinWild/forumer/releases) instead.
 
-The Nix build retains the Delivery v0.3.0 source input for interface generation because the public repository does not provide a matching v0.4.0 source tag. Forumer uses the existing Delivery API methods, whose signatures remain compatible with v0.4.0.
-
 **Basecamp compatibility:** Images need a Basecamp that includes the sandbox image provider ([logos-basecamp #514](https://github.com/logos-co/logos-basecamp/pull/514)), which is merged to master and on the `release/0.4.0` branch. On older builds a notice replaces the picture and the post text is unaffected. Checked on macOS arm64 with two Basecamp instances: the preview travels with the post and the full image is fetched through Logos Storage. Both instances ran on one Mac; transfer between separate networks is untested.
 
-This compatibility statement describes the tested runtime configurations; it does not claim that Forumer is built from Delivery v0.4.0 source code.
 
 ----
 
@@ -659,7 +667,8 @@ This compatibility statement describes the tested runtime configurations; it doe
 - [x] Video demo, FURPS self-assessment
 - [x] Full history for newcomers (week-by-week range requests over Delivery)
 - [x] History from the network's store nodes, with nobody else online
-- [x] 0.3 module stack (builder 0.3.2, delivery v0.3.0, storage v3.0.0); network choice logos.dev / logos.test
+- [x] 0.3 module stack (builder 0.3.2); network choice logos.dev / logos.test
+- [x] Testnet v0.4 stack: delivery v0.4.0, storage v3.1.0, Basecamp 0.4.0
 - [x] Storage file sharing between two nodes on storage v3 (both directions, 73–83 s per fetch)
 - [ ] Storage between two different home networks
 - Later: history snapshots through Logos Storage; RLN memberships for `logos.test` users

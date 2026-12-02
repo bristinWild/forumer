@@ -39,7 +39,7 @@ This document separates **source-level checks**, **unit tests**, **integration r
 | E3 private forum | Pass on shared-network manual Actions #2 | Three independent synthetic identities, member sync and non-member isolation. |
 | Linux/macOS module builds | Pass on CI | Platform build is not release installer acceptance testing. |
 | Windows x86_64 cross-build | Pass on manual Actions #1 | DLL and LGX build, **not** native Windows/Basecamp runtime test. |
-| Official Logos Testnet 0.4 | Not verified | Must be done on official testnet if required for prize/release. |
+| Official Logos Testnet 0.4 | Run before each release | Forumer 0.3.0 targets it; the results are recorded in `docs/releases/v0.3.0.md`. |
 | Windows distribution in release workflow | Packaged | Windows x86_64 LGX is included in the tag workflow; native Windows Basecamp install/runtime remains unverified. |
 | Basecamp image-provider PR #514 | Not merged at review time | Target Basecamp must include required image-provider patch. |
 | Sender transport-failure persistence | Deferred | An explicit injected sender-offline test was not completed. |

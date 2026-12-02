@@ -1,22 +1,22 @@
 {
   "name": "forumer",
   "display_name": "Forumer",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "type": "ui_qml",
   "interface": "universal",
   "category": "social",
   "description": "A private forum with no server: topics, threads and domains over Logos Delivery (Waku), private forums joined by invite link, images through Logos Storage, history from peers and the network's store nodes, and posts signed as a persona, under an alias, or anonymously.",
   "main": "forumer_plugin",
-  "icon": "assets/icon.png",
+  "icon": "icons/icon.png",
   "view": "qml/Main.qml",
   "dependencies": [
     {
       "name": "delivery_module",
-      "version": ">=0.3.0"
+      "version": "~0.4.0"
     },
     {
       "name": "storage_module",
-      "version": "~3.0.0"
+      "version": "~3.1.0"
     }
   ],
   "provides": [

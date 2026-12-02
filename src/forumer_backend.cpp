@@ -297,8 +297,9 @@ void ForumerBackend::bootstrap() {
   // --- Subscribe to delivery_module events before starting the node ---------
 
   // Node health. connectionStateChanged (Connected / PartiallyConnected /
-  // Disconnected) is the only honest account of connectivity we get, so it
-  // drives the status PROP outright.
+  // Disconnected) is Delivery's own summary. Delivery 0.4.0 reports
+  // Disconnected about once a minute even while messages flow, so
+  // refreshStatus() weighs it against recent peer contact.
   modules().delivery_module.on(
       "connectionStateChanged", [this](const QVariantList &data) {
         if (data.isEmpty())
@@ -549,6 +550,17 @@ void ForumerBackend::refreshStatus() {
     setStatus(QStringLiteral("Joined — waiting for peers"));
     return;
   }
+
+  // Delivery 0.4.0 reports Disconnected about once a minute even while
+  // messages flow (two-instance test, logos.dev). Another peer answering
+  // recently is better evidence than the module's summary, so say what we
+  // can see instead of a bare "Disconnected".
+  constexpr qint64 kFlowingWindowMs = 5 * 60 * 1000;
+  if (m_connectionState == QLatin1String("Disconnected") && m_lastPeerMs > 0 &&
+      QDateTime::currentMSecsSinceEpoch() - m_lastPeerMs < kFlowingWindowMs) {
+    setStatus(QStringLiteral("Connected"));
+    return;
+  }
   setStatus(m_connectionState);
 }
 
@@ -776,6 +788,7 @@ void ForumerBackend::noteOwnPost(const fc::post::Post &post, uint64_t index) {
 
 void ForumerBackend::noteNetworkContact() {
   m_lastPeerMs = nowMs();
+  refreshStatus();
   // The first new post, or the first digest from another peer, this session.
   // (A peer's digest counts too: after a restart mid-restore the log may
   // already hold everything, and then no post is ever "new".)
@@ -3684,23 +3697,27 @@ QStringList ForumerBackend::storePeers() const {
   if (!custom.isEmpty())
     return custom.split(QLatin1Char(','), Qt::SkipEmptyParts);
   if (networkPreset() == QLatin1String("logos.test"))
-    // The logos.test fleet (cluster 2). Not verified from here yet: override
-    // with FORUMER_STORE_PEERS if they change.
+    // The logos.test fleet (cluster 2), from the logos.test preset of
+    // logos-delivery at the revision delivery_module v0.4.0 pins. Override with
+    // FORUMER_STORE_PEERS if they change.
     return {
-        QStringLiteral("/dns4/node-01.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmQ9X2xDfPG3uL77V9piYDhjq14JhKCtcmNYsTMKNqrKCj"),
-        QStringLiteral("/dns4/node-01.gc-us-central1-a.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmF8WtwGPmeGHgYAX2277jHgy5cW9F7zsB8EqUjBZQAZQ3"),
-        QStringLiteral("/dns4/node-01.ac-cn-hongkong-c.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmL3oU95jh1BZHozn3uNhx8HEneirgr8M1jEAapzXGDqRF"),
-        QStringLiteral("/dns4/node-02.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmB8NYprrfQrgWVzsJtYWkfjsXbmJEGNMG6othXsQ53BwG"),
+        QStringLiteral("/dns4/node-01.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmN2cCRGr3UWnuvrguHWGPbey2KjCwiCRHE1ELYiPob9uH"),
+        QStringLiteral("/dns4/node-02.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmPafWwkUdmfNmm9agyNaKhHPkwLKRJx2WzP4YxCtZpsGT"),
+        QStringLiteral("/dns4/node-01.gc-us-central1-a.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmF2zynDrd5N4C3feScpojZy7B7guRcqtVhvynTrmUWqcG"),
+        QStringLiteral("/dns4/node-02.gc-us-central1-a.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmNaXL7SXLyAyqAPxpBDayVnD9R9S5AyMZUhoK6C2L5uEc"),
+        QStringLiteral("/dns4/node-01.ac-cn-hongkong-c.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmLMrXFsmuf8vB9hffn9DuKmjeY1uTsCjZwDrVyBtcBB45"),
+        QStringLiteral("/dns4/node-02.ac-cn-hongkong-c.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmUZVardTBhqmmTK6wHUAm3SB66mEv5SdfoKwf2X77wTk9"),
     };
-  // The logos.dev fleet (cluster 3): the six entry nodes, peer ids as our own
-  // node discovered them.
+  // The logos.dev fleet (cluster 3), redeployed for Testnet v0.4: the six store
+  // nodes of the logos.dev preset of logos-delivery, at the revision
+  // delivery_module v0.4.0 pins.
   return {
-      QStringLiteral("/dns4/delivery-01.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby"),
-      QStringLiteral("/dns4/delivery-02.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmMK7PYygBtKUQ8EHp7EfaD3bCEsJrkFooK8RQ2PVpJprH"),
-      QStringLiteral("/dns4/delivery-01.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm4S1JYkuzDKLKQvwgAhZKs9otxXqt8SCGtB4hoJP1S397"),
-      QStringLiteral("/dns4/delivery-02.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm8Y9kgBNtjxvCnf1X6gnZJW5EGE4UwwCL3CCm55TwqBiH"),
-      QStringLiteral("/dns4/delivery-01.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm8YokiNun9BkeA1ZRmhLbtNUvcwRr64F69tYj9fkGyuEP"),
-      QStringLiteral("/dns4/delivery-02.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAkvwhGHKNry6LACrB8TmEFoCJKEX29XR5dDUzk3UT3UNSE"),
+      QStringLiteral("/dns4/delivery-01.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmQabBHENv6kgCHAT8Cic517WQqE6RRtrmKVRCDVfazVNj"),
+      QStringLiteral("/dns4/delivery-02.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmHCgyhHbfhoSdWcsU1ka7Dpx9ZEXfi2qDqSGL2RwnNv4t"),
+      QStringLiteral("/dns4/delivery-01.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAkwEoBh8ALMQDQbK2augCbpc4Ex8mt4e2JWpP9xnSPetoi"),
+      QStringLiteral("/dns4/delivery-02.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm9FDUrL2iGDsEFYntjLAFrZEoENgEYjHvPvM14acFCZ3Z"),
+      QStringLiteral("/dns4/delivery-01.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmGrh92YTu2UpCHeY8tWAfUhwCkzt48zcX2jjrimQrbEbq"),
+      QStringLiteral("/dns4/delivery-02.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm4e3iRT5XumvXDGy2Xa2XybTJsLtqkTiEQacjs2zq661K"),
   };
 }
 
@@ -3895,6 +3912,19 @@ void ForumerBackend::sendOwn(const std::string &id) {
   m_lastSeenOnWire.insert(qs(id), nowMs());
   const auto r = publishTo(post->content.forum, fc::sync::encodePost(*post));
   if (!r.ok) {
+    // Delivery 0.4 refuses a send up front, without an event, when the node
+    // is not connected yet or its rate limit is spent. Neither is the post's
+    // fault: keep it pending, and the retry tick sends it again with backoff.
+    const bool transient = r.error.find("NotConnected") != std::string::npos ||
+                           r.error.find("RateLimited") != std::string::npos;
+    if (transient) {
+      m_posts->markState(id, fc::SendState::Pending, std::string());
+      publishOwnStates();
+      logEvent("send of " + id + " refused, will retry: " + r.error);
+      emit messageStateChanged(qs(id), QStringLiteral("pending"), QString());
+      publishSyncState();
+      return;
+    }
     m_posts->markState(id, fc::SendState::Failed, r.error);
     publishOwnStates();
     logEvent("send of " + id + " failed: " + r.error);
