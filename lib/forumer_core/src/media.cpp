@@ -64,12 +64,37 @@ Bytes adFor(std::string_view mime) {
 
 } // namespace
 
-bool allowedMime(std::string_view mime) { return mime == "image/jpeg" || mime == "image/png"; }
+bool allowedMime(std::string_view mime) {
+    return mime == "image/jpeg" || mime == "image/png" || mime == "video/mp4" || mime == "video/webm";
+}
+
+bool isVideo(std::string_view mime) { return mime == "video/mp4" || mime == "video/webm"; }
+
+size_t maxBytesFor(std::string_view mime) {
+    if (mime == "image/jpeg" || mime == "image/png") return kMaxImageBytes;
+    if (isVideo(mime)) return kMaxVideoBytes;
+    return 0;
+}
 
 std::string sniff(const uint8_t* d, size_t n) {
     static const uint8_t png[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
     if (n >= 8 && std::memcmp(d, png, 8) == 0) return "image/png";
     if (n >= 3 && d[0] == 0xff && d[1] == 0xd8 && d[2] == 0xff) return "image/jpeg";
+    // MP4: "ftyp" at byte 4, then a major brand. Only the common MP4 brands, so
+    // HEIC, AVIF and QuickTime files (which share the box layout) are not taken.
+    if (n >= 12 && std::memcmp(d + 4, "ftyp", 4) == 0) {
+        static const char* const brands[] = {"isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "dash"};
+        for (const char* b : brands)
+            if (std::memcmp(d + 8, b, 4) == 0) return "video/mp4";
+    }
+    // WebM: the EBML header, with the document type "webm" near the start
+    // (Matroska files share the header but name another type).
+    static const uint8_t ebml[4] = {0x1a, 0x45, 0xdf, 0xa3};
+    if (n >= 16 && std::memcmp(d, ebml, 4) == 0) {
+        const uint8_t* end = d + (n < 64 ? n : 64);
+        static const uint8_t doc[4] = {'w', 'e', 'b', 'm'};
+        if (std::search(d + 4, end, doc, doc + 4) != end) return "video/webm";
+    }
     return {};
 }
 
@@ -87,12 +112,12 @@ bool cidShape(std::string_view cid) {
 }
 
 bool usable(const post::MediaRef& ref) {
-    return allowedMime(ref.mime) && ref.size > 0 && ref.size <= kMaxImageBytes && isHex64(ref.sha256) &&
+        return allowedMime(ref.mime) && ref.size > 0 && ref.size <= maxBytesFor(ref.mime) && isHex64(ref.sha256) &&
            cidShape(ref.cid);
 }
 
 std::optional<Sealed> seal(const Bytes& image, std::string_view mime, const SecretBytes* forumKey) {
-    if (!allowedMime(mime) || image.empty() || image.size() > kMaxImageBytes || sniff(image) != mime)
+        if (!allowedMime(mime) || image.empty() || image.size() > maxBytesFor(mime) || sniff(image) != mime)
         return std::nullopt;
     Sealed out;
     out.size = image.size();

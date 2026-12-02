@@ -24,6 +24,21 @@ Bytes fakeJpeg(size_t n) {
     return b;
 }
 
+Bytes fakeMp4(size_t n, const char* brand = "isom") {
+    Bytes b = {0, 0, 0, 0x18, 'f', 't', 'y', 'p'};
+    b.insert(b.end(), brand, brand + 4);
+    while (b.size() < n) b.push_back(static_cast<uint8_t>(b.size() * 13));
+    return b;
+}
+Bytes fakeWebm(size_t n, const char* docType = "webm") {
+    Bytes b = {0x1a, 0x45, 0xdf, 0xa3, 0x84, 0x42, 0x82, 0x84};
+    b.insert(b.end(), docType, docType + 4);
+    while (b.size() < n) b.push_back(static_cast<uint8_t>(b.size() * 17));
+    return b;
+}
+
+
+
 post::MediaRef refFor(const media::Sealed& s, const std::string& mime) {
     return {"zDvZRwzm7J5w8iY3s2Kq4cW8vHTPrnBDqrsxyUe8D4ycSv2E", mime, s.size, s.sha256};
 }
@@ -274,4 +289,51 @@ TEST(media_previews_are_kept_and_go_with_their_forum) {
     }
     std::error_code ec;
     fs::remove_all(dir, ec);
+}
+
+TEST(media_video_is_recognised_by_its_first_bytes) {
+    CHECK_EQ(media::sniff(fakeMp4(64)), std::string("video/mp4"));
+    CHECK_EQ(media::sniff(fakeMp4(64, "mp42")), std::string("video/mp4"));
+    CHECK_EQ(media::sniff(fakeWebm(64)), std::string("video/webm"));
+    // Files that share the container layout but are not MP4 or WebM.
+    CHECK_EQ(media::sniff(fakeMp4(64, "heic")), std::string());
+    CHECK_EQ(media::sniff(fakeMp4(64, "avif")), std::string());
+    CHECK_EQ(media::sniff(fakeMp4(64, "qt  ")), std::string());
+    CHECK_EQ(media::sniff(fakeWebm(64, "matr")), std::string());
+    // Too short to tell.
+    CHECK_EQ(media::sniff(Bytes{0, 0, 0, 0x18, 'f', 't', 'y', 'p'}), std::string());
+}
+
+TEST(media_video_seals_and_opens_like_an_image) {
+    const Bytes mp4 = fakeMp4(200000);
+    auto s = media::seal(mp4, "video/mp4");
+    CHECK(s.has_value());
+    CHECK_EQ(s->blob.size(), mp4.size() + media::kBlobOverhead);
+    auto back = media::open(s->blob, refFor(*s, "video/mp4"));
+    CHECK(back.has_value());
+    CHECK(*back == mp4);
+    // The type is part of what is sealed: another type does not open it.
+    CHECK(!media::open(s->blob, refFor(*s, "video/webm")).has_value());
+}
+
+TEST(media_video_limits_and_types) {
+    CHECK(media::seal(fakeMp4(media::kMaxVideoBytes), "video/mp4").has_value());
+    CHECK(!media::seal(fakeMp4(media::kMaxVideoBytes + 1), "video/mp4").has_value());
+    // An image still stops at its own, smaller limit.
+    CHECK(!media::seal(fakePng(media::kMaxImageBytes + 1), "image/png").has_value());
+    // The bytes must be the type that is named.
+    CHECK(!media::seal(fakeMp4(1000), "video/webm").has_value());
+    CHECK(!media::seal(fakeWebm(1000), "video/mp4").has_value());
+    CHECK(!media::seal(fakePng(1000), "video/mp4").has_value());
+    CHECK(!media::seal(fakeMp4(1000), "image/png").has_value());
+
+    auto s = *media::seal(fakeMp4(1000), "video/mp4");
+    auto ref = refFor(s, "video/mp4");
+    CHECK(media::usable(ref));
+    auto r = ref; r.size = media::kMaxVideoBytes;       CHECK(media::usable(r));
+    r = ref; r.size = media::kMaxVideoBytes + 1;        CHECK(!media::usable(r));
+    r = ref; r.mime = "video/quicktime";                CHECK(!media::usable(r));
+    CHECK_EQ(media::maxBytesFor("image/png"), media::kMaxImageBytes);
+    CHECK_EQ(media::maxBytesFor("video/webm"), media::kMaxVideoBytes);
+    CHECK_EQ(media::maxBytesFor("image/gif"), size_t(0));
 }
