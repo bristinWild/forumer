@@ -62,9 +62,10 @@ Built for [λPrize LP-0026: Forum App](https://github.com/logos-co/lambda-prize/
 | **Backup & restore** | Show the recovery phrase (password required), or restore an account from one. |
 | **Night-city theme** | Dark and light palettes with Chakra Petch and Share Tech Mono; delivery states colour-coded (sending, live, failed). |
 | **Images** | Attach up to 4 pictures to a topic or reply. They are re-encoded on your device (location, camera and other metadata never leave it), encrypted, and stored in **Logos Storage**; the post carries their IDs. Readers see a preview the moment a thread opens, and the full picture is fetched in the background (or on a click, with *previews only* chosen in Settings); it is shown only if it is exactly what the author signed. See [Images](#images). |
+| **Video** | Attach one video (MP4 or WebM, up to 25 MB) to a topic or reply, instead of pictures. It is encrypted and stored in **Logos Storage** like a picture, but it is sent as it is: it is not re-encoded, so the file's own metadata stays in it. There is no preview; the card shows the size and fetches the video only when you click it, then opens it in your system player. See [Video](#video). |
 | History snapshots via Logos Storage | **(planned)** — see [§10](#10-design-decisions-and-findings) |
 | Private messages between personas | **(planned)** |
-| Mute a persona / hide a post | **(planned)** |
+| Mute a persona / hide a post | **(implemented)** |
 
 ---
 
@@ -170,7 +171,7 @@ This produces a self-contained `.lgx` package for Basecamp's package manager.
 8. **My posts** lists everything this account wrote, whichever persona it used.
 9. **Backup & restore:** show your phrase, or restore an account on another instance.
 10. **Lock** (bottom of the sidebar) locks the account again.
-11. **Images:** in the new-topic sheet or under a reply, press **attach images** under the title and choose them in the system's file picker, or drop them on the composer. (The picker runs as its own program - `osascript` on macOS, `zenity` or `kdialog` on Linux - because inside Basecamp the view is drawn offscreen and a dialog opened from it would take it down.) The first time, the storage node starts (about two minutes); each picture then uploads, and **post** turns on once all of them are *ready*. In a thread, each image shows its preview at once and the full picture replaces it when the download finishes (often a minute or more; with *previews only* chosen in Settings, click the picture to fetch it).
+11. **Images:** in the new-topic sheet or under a reply, press **attach images or a video** under the title and choose them in the system's file picker, or drop them on the composer. (The picker runs as its own program - `osascript` on macOS, `zenity` or `kdialog` on Linux - because inside Basecamp the view is drawn offscreen and a dialog opened from it would take it down.) The first time, the storage node starts (about two minutes); each picture then uploads, and **post** turns on once all of them are *ready*. In a thread, each image shows its preview at once and the full picture replaces it when the download finishes (often a minute or more; with *previews only* chosen in Settings, click the picture to fetch it). For a video, choose or drop an MP4 or WebM (up to 25 MB, one per post, not together with pictures). In a thread, click the video card to fetch it, then press **open video** to play it in your system player.).
 12. **Private forums:** in the sidebar under *forums*, **new private forum** asks for a name and gives you an invite link to send to the people you want in. They open the link (or paste it into search, or press **join** and paste it), confirm, and the forum appears in their sidebar. On the forum's page, **copy invite link** gives the link again and **leave** removes the forum and its posts from this device.
 
 ### Sharing links
@@ -220,7 +221,7 @@ What a link carries, and why it is safe to share:
 
 | Part | Role |
 |---|---|
-| **`lib/forumer_core`** | The forum engine as a plain C++20 library with no Qt and no UI: identity, vault, recovery phrase, encrypted account files, signed posts, proof-of-work, post log, sync rules, thread rules, flood control, private forums, image sealing. It is reusable by any other app (a bot, a CLI, another UI) and fully unit-tested. |
+| **`lib/forumer_core`** | The forum engine as a plain C++20 library with no Qt and no UI: identity, vault, recovery phrase, encrypted account files, signed posts, proof-of-work, post log, sync rules, thread rules, flood control, private forums, image and video sealing. It is reusable by any other app (a bot, a CLI, another UI) and fully unit-tested. |
 | **`src/forumer_backend.*`** | The Basecamp backend. It wires `forumer_core` to `delivery_module` and `storage_module`, runs the timers (digests, retries, history, quota) and exposes state to the view through the `.rep` contract. `src/image_prep.*` re-encodes attached pictures. |
 | **`src/qml`** | The interface. `ForumStore.qml` turns the backend's properties and signals into what the screens show. |
 
@@ -239,6 +240,7 @@ forumer/                       (0700; every file below is 0600)
 │       ├── state.enc          rotation policy, persona counter, alias, followed domains, private forums and their keys (encrypted)
 │       └── own.enc            which posts this account wrote, their send state, replies read (encrypted)
 ├── media/tmp/                 a picture being uploaded or fetched (encrypted), deleted once done
+├── media/play/                a video opened from a card (decrypted, owner-only), deleted at the next launch
 ├── storage/                   this device's Logos Storage node (encrypted image blobs only)
 ├── media-rehost               whether fetched images are offered to others ("1"/"0")
 ├── media-autofull             whether full images load when a thread opens ("1"/"0")
@@ -384,11 +386,26 @@ Pictures go through **Logos Storage**; posts only carry references to them (`lib
 | Upload | One at a time, in the background, as soon as the storage node runs (it starts in the background shortly after unlocking, and takes one to two minutes). The file is uploaded under a fixed name, so its manifest says nothing about it. |
 | Post | Signed only once every picture has a CID. Each reference - `{cid, mime, size, sha256}` - is inside the signature (this field has existed since 0.2.2, so older versions still verify the post and show its text). |
 | Preview | Right after the post, the author's app sends a **preview** of each picture (JPEG, at most 96 KB, up to 1024 px) on the forum's topic, in up to three `mprev` pieces. It is sealed with a key derived from the full picture's signed hash (and the forum key in a private forum), and **signed with the post's own key** together with the post id and the picture's index - nobody else can attach a preview to a post. Receivers check the signature and keep it (sealed) next to the post, so **a thread shows its pictures the moment it opens, with no network contact**. Store nodes keep the pieces too; someone who missed them asks (`mask`) and any holder sends them again. |
-| Read | Opening a thread shows each preview at once and, with Settings → images → *load full images* (default), fetches the full picture from Storage in the background - otherwise on a click. The manifest's size is checked first, then the file is downloaded, decrypted and compared with the signed hash, size and type; anything else is refused, never shown. Pictures reach the view in memory, never written to disk in clear. A download that stops moving for a minute is restarted once. |
+| Read | Opening a thread shows each preview at once and, with Settings → images → *load full images* (default), fetches the full picture from Storage in the background - otherwise on a click. The manifest's size is checked first, then the file is downloaded, decrypted and compared with the signed hash, size and type; anything else is refused, never shown. Pictures reach the view in memory, never written to disk in clear (a video is the exception: see [Video](#video)). A download that stops moving for a minute is restarted once. |
 | Find the holder | Storage's own lookup (its DHT) takes a minute or more from a home connection, so Forumer also asks the forum: on click it sends `{"t":"mask","cid":…}` on the post's topic (sealed in a private forum), and a peer whose storage node holds the picture answers `{"t":"mhere","cid":…,"peer":…,"addrs":[…]}` after a short random delay (staying quiet if someone else answered first). The asker dials that node directly and asks it for the manifest. A peer answers only for pictures it uploaded (already announced on the DHT anyway) or, with re-hosting on, pictures it fetched; at most three holders are dialled per picture, and only ip4/ip6/dns addresses are accepted. |
 | Re-host | By default a picture you opened stays in your storage node and is offered to others, so it stays reachable while its author is offline. Settings → images → *just view* turns this off. |
 
 **Limits.** Fetches can be slow - a minute or more without a holder hint - because Storage first has to find who holds the file; a holder answers hints only while its storage node runs. Previews avoid all of this: they arrive with the post. A node behind a home router may be unreachable for others until it has settled, and fetching across two different home networks is still untested. Whoever serves you a picture can see your storage node's address, and while re-hosting is on, so can whoever fetches from you. In the public forum, someone who already has a given picture can tell whether a stored blob is that picture (the key comes from the picture); in a private forum the forum key prevents that.
+
+### Video
+
+A post can carry one video instead of pictures. It takes the same route as a picture (`lib/forumer_core/include/forumer_core/media.h`, `src/forumer_backend.cpp`), with these differences.
+
+| Step | What happens |
+|---|---|
+| Attach | MP4 or WebM, recognised by the file's own header and not its name, at most 25 MB. It is not re-encoded, so anything inside the file (location, device, time) travels with it. One video per post, never together with pictures. |
+| Seal and post | As for a picture: encrypted (with the forum key in a private forum), uploaded to Storage, and the signed post carries `{cid, mime, size, sha256}`. |
+| Preview | None. The card shows a play symbol, the type and the size. |
+| Read | Never fetched on its own, only when you click the card. The file is downloaded, decrypted and compared with the signed hash, size and type, then written to `media/play/` in the app's data folder (owner-only permissions) so the system player can open it. **open video**, or a click on the play symbol, hands it to the player. The folder is emptied at the next launch. |
+| Older versions | Show "an attachment this version can't show". The post text is unaffected. |
+
+**Limits.** Fetching a video between two instances has not been shown to work: a 16 MB video stalled at 0% twice on the second instance, where a small picture in the same setup took about five seconds. The 25 MB limit is a design limit, not a measured one, and the one-minute stall limit was tuned for pictures. A decrypted copy stays on disk until the next launch. Whoever serves you a video can see your storage node's address, as with a picture. A video does not play inside Basecamp.
+
 
 ### Which network
 
@@ -590,7 +607,7 @@ forumer/
 
 | Layer | What | How |
 |---|---|---|
-| Unit | crypto, vault, recovery phrase, personas and rotation, account store, envelope signing and verification, PoW, post log and outbox, sync rules (digests, answers, retry backoff), thread placement, flood limits, private forums (keys, sealing on the wire and at rest, memberships), images (sealing, checks against the signed reference, private-forum keys) | `./scripts/test-core.sh` |
+| Unit | crypto, vault, recovery phrase, personas and rotation, account store, envelope signing and verification, PoW, post log and outbox, sync rules (digests, answers, retry backoff), thread placement, flood limits, private forums (keys, sealing on the wire and at rest, memberships), images and video (sealing, type and size checks against the signed reference, private-forum keys)| `./scripts/test-core.sh` |
 | View | Markdown sanitiser; link and invite parsing | `node scripts/test-markdown.mjs`, `node scripts/test-links.mjs` |
 | End to end | post → received; nested replies; offline → catch-up; outbox retry; hourly limits; restore | `./scripts/two-instances.sh` (needs the live `logos.dev` network) |
 | CI | GitHub Actions on every push and pull request: the `forumer_core` unit tests and the view tests, then the full module build on Linux (Ubuntu 24.04) and macOS 14 | `.github/workflows/ci.yml` |
@@ -616,7 +633,7 @@ Forumer v0.3.0 targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.
 
 **If Package Manager shows DOWNGRADE** on the Delivery row, the install would replace a newer Delivery module that you already have. Do not force it. Install the release `.lgx` from [Releases](https://github.com/bristinWild/forumer/releases) instead.
 
-**Basecamp compatibility:** Images need a Basecamp that includes the sandbox image provider ([logos-basecamp #514](https://github.com/logos-co/logos-basecamp/pull/514)), which is merged to master and on the `release/0.4.0` branch. On older builds a notice replaces the picture and the post text is unaffected. Checked on macOS arm64 with two Basecamp instances: the preview travels with the post and the full image is fetched through Logos Storage. Both instances ran on one Mac; transfer between separate networks is untested.
+**Basecamp compatibility:** Images need a Basecamp that includes the sandbox image provider ([logos-basecamp #514](https://github.com/logos-co/logos-basecamp/pull/514)), which is merged to master and on the `release/0.4.0` branch. On older builds a notice replaces the picture and the post text is unaffected. Checked on macOS arm64 with two Basecamp instances: the preview travels with the post and the full image is fetched through Logos Storage. Both instances ran on one Mac; transfer between separate networks is untested. Video does not need the image provider: it opens in your system player.
 
 
 ----
@@ -671,6 +688,8 @@ Forumer v0.3.0 targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.
 - [x] Testnet v0.4 stack: delivery v0.4.0, storage v3.1.0, Basecamp 0.4.0
 - [x] Storage file sharing between two nodes on storage v3 (both directions, 73–83 s per fetch)
 - [ ] Storage between two different home networks
+- [x] Video in posts (MP4 and WebM up to 25 MB, opened in the system player)
+- [ ] Play video inside Basecamp
 - Later: history snapshots through Logos Storage; RLN memberships for `logos.test` users
 
 ---
