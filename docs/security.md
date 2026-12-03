@@ -90,6 +90,7 @@ These protect against messages that carry no signature, such as digests, range r
 - Layer 5 and the digest budgets are per node. A flooder can still use many nodes.
 - Transport-level rate limiting is not implemented. The Delivery module's own limits are not controlled by Forumer.
 - Rate-Limiting Nullifiers (RLN) in Logos Delivery v0.3 would replace layer 3 with a cryptographic per-member limit. Not yet used.
+
 ## 6. Media and images
  
 | Threat | Defence | Test | Limit |
@@ -100,7 +101,12 @@ These protect against messages that carry no signature, such as digests, range r
 | Preview tampered with or swapped | Previews travel in signed, sealed pieces, and each piece is checked. | `media_previews_travel_in_signed_sealed_pieces`, `media_preview_pieces_are_checked`, `media_previews_are_kept_and_go_with_their_forum` | None known. |
 | Fetching a reference that was not checked | References are checked before fetching. | `media_references_are_checked_before_fetching`, `media_references_survive_signing` | None known. |
 | Unsupported or oversized image | Only allowed image types, within size limits, are accepted. | `media_only_allowed_images_within_the_limit` | WebP decoding is not tested in CI (see §8). |
+| Unsupported or oversized video | Only MP4 and WebM, recognised by the file's first bytes and not its name, within 25 MB, are accepted. A post carries one video and never mixes it with pictures. | `media_video_is_recognised_by_its_first_bytes`, `media_video_limits_and_types` | The one-video-per-post rule is enforced when attaching, in the backend, and has no unit test. |
+| Video readable by outsiders | A video is sealed like an image, with the forum key in a private forum. | `media_video_seals_and_opens_like_an_image`, manual | A video in a private forum was fetched and opened by hand once. |
 | Re-hosting reveals who holds an image | Re-hosting can be turned off in settings. | Manual | The serving node sees your storage node's address when someone fetches an image. |
+| Video metadata reveals location or device | Not mitigated: a video is sent as it is and is not re-encoded. | Manual | Pictures are stripped; a video keeps its own metadata. |
+| Decrypted video left on disk | The copy in `media/play/` has owner-only permissions (file 0600, folder 0700) and the folder is emptied at the next launch. | Manual | The copy stays readable by you and by anything running as you until the next launch. |
+| Opening a video runs an outside program | The backend opens only a file inside its own `media/play/` folder, and only `.mp4` or `.webm`. | Manual | The system player then handles the file itself. |
  
 ## 7. Private forums
  
@@ -154,6 +160,9 @@ These are stated plainly so they can be checked and fixed later.
 - **The cost of `storage_module.exists()` has not been measured.** The MediaAsk budget bounds how often it is called, but not how long each call takes.
 - **Mute is not per account.** The muted list is stored in app-wide settings, so accounts on the same app share it. Muting also does not filter the replies inbox or the unread count, only the feeds and threads.
 - **Manual checks.** Clipboard behaviour, the phrase screen, and the link opening flow have no automated test.
+- **Video transfer between peers is unproven.** A 16 MB video stalled at 0% twice on a second instance; the 25 MB limit is a design limit, not a measured one.
+
+
 ## 12. Verifying
  
 ```

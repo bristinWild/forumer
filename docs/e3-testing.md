@@ -39,7 +39,7 @@ Use synthetic accounts only. Do not reuse personal identities or private invitat
 
 ## Remaining release acceptance tests
 
-- Official Logos Testnet 0.4 peer-to-peer end-to-end (not verified).
+- Official Logos Testnet 0.4 peer-to-peer end-to-end: see `docs/releases/v0.3.0.md`.
 - Windows native Basecamp load/UI/runtime (not verified).
 - Full runtime MediaAsk flood/queued previews (not verified).
 - Sender-offline outbox fault-injection (deferred).

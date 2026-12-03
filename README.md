@@ -1,6 +1,6 @@
 # Forumer
 
-> **v0.2.7:** [Release notes](docs/releases/v0.2.7.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows x86_64 is packaged but experimental: it has not been installed or run in a Windows Basecamp. Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
+> **v0.3.0, for Logos Testnet v0.4:** [Release notes](docs/releases/v0.3.0.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows is not supported yet: Delivery 0.4.0 does not load on Windows (there are no RLN builds for it). Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
 
 **A private, serverless discussion forum for Logos Basecamp.**
 
@@ -62,9 +62,10 @@ Built for [λPrize LP-0026: Forum App](https://github.com/logos-co/lambda-prize/
 | **Backup & restore** | Show the recovery phrase (password required), or restore an account from one. |
 | **Night-city theme** | Dark and light palettes with Chakra Petch and Share Tech Mono; delivery states colour-coded (sending, live, failed). |
 | **Images** | Attach up to 4 pictures to a topic or reply. They are re-encoded on your device (location, camera and other metadata never leave it), encrypted, and stored in **Logos Storage**; the post carries their IDs. Readers see a preview the moment a thread opens, and the full picture is fetched in the background (or on a click, with *previews only* chosen in Settings); it is shown only if it is exactly what the author signed. See [Images](#images). |
+| **Video** | Attach one video (MP4 or WebM, up to 25 MB) to a topic or reply, instead of pictures. It is encrypted and stored in **Logos Storage** like a picture, but it is sent as it is: it is not re-encoded, so the file's own metadata stays in it. There is no preview; the card shows the size and fetches the video only when you click it, then opens it in your system player. See [Video](#video). |
 | History snapshots via Logos Storage | **(planned)** — see [§10](#10-design-decisions-and-findings) |
 | Private messages between personas | **(planned)** |
-| Mute a persona / hide a post | **(planned)** |
+| Mute a persona / hide a post | **(implemented)** |
 
 ---
 
@@ -86,7 +87,7 @@ nix run            # run Forumer in a standalone Basecamp window
 
 The first build downloads the Logos modules (delivery, storage) and can take a while.
 
-Build inputs: logos-module-builder **0.3.2**, delivery_module **v0.3.0** (build-time API input), storage_module **v3.0.0**. The v0.2.7 module metadata declares **Delivery >=0.3.0** and **Storage ~3.0.0** as runtime dependencies, for the 0.3 module generation that current Basecamp runs (0.2 modules don't load in 0.3).
+Build inputs: logos-module-builder **0.3.2**, delivery_module **v0.4.0**, storage_module **v3.1.0**. The v0.3.0 module metadata declares **Delivery ~0.4.0** and **Storage ~3.1.0** as runtime dependencies, for Logos Testnet v0.4 and Basecamp 0.4.0.
 
 On macOS the first launch asks whether to accept incoming network connections: choose **Allow** (the delivery and storage nodes listen for peers).
 
@@ -97,6 +98,16 @@ On macOS the first launch asks whether to accept incoming network connections: c
 ```
 
 This starts two independent instances, each with its own data folder (`~/forumer-test/a` and `~/forumer-test/b`, set through `LOGOS_USER_DIR`). They have separate accounts, post logs and network identities, so they behave like two different people. Set `FORUMER_TEST_DIR` to use another folder.
+
+
+On macOS, `nix run` and `./scripts/two-instances.sh` did not work on the Mac we tested 0.3.0 on (the build failed at the Metal shader compiler). There, the end-to-end test used the Basecamp 0.4.0 Portable build, started once per instance, each in its own Terminal tab:
+
+```bash
+FORUMER_NETWORK=logos.dev /path/to/LogosBasecamp.app/Contents/MacOS/LogosBasecamp --user-dir ~/bc-a
+FORUMER_NETWORK=logos.dev /path/to/LogosBasecamp.app/Contents/MacOS/LogosBasecamp --user-dir ~/bc-b
+```
+
+Install the Forumer package in each window and create one account in each. Every folder keeps its own modules, plugins and data. To get a `backend.log` of the sync activity, create an empty file named `debug-log` in `<folder>/module_data/forumer/` before starting.
 
 > Never run two instances on the **same** data folder: they would share one post log and one network identity.
 
@@ -120,15 +131,14 @@ Forumer is served pre-built from its own Logos module catalog, [`bristinWild/bri
    ```
    https://apps.bristinborah.com/logos-repo.json
    ```
-2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (>=0.3.0) and `storage_module` (~3.0.0); see [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
+2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (~0.4.0) and `storage_module` (~3.1.0); Package Manager installs the RLN modules that Delivery 0.4 depends on. See [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
 3. Open **Forumer** from the sidebar.
 
-Packages are built for macOS (Apple silicon) and Linux (x86_64).
+Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.0 needs Basecamp 0.4.0 or later; on Delivery 0.3.x use Forumer 0.2.7.
 
 **If the install says "Download failed".** Basecamp downloads `delivery_module` (about 100 MB) from GitHub with the app, and on a slow connection its downloader can give up before it finishes. Two things help:
 
-- Leave the **optional** modules the install dialog preselects unticked (the RLN modules and `libp2p`). Forumer doesn't need them on `logos.dev`; they only add to the download.
-- Install from files instead with `lgpm`, the Logos package manager's command line. Download `forumer-<version>-<platform>.lgx` from this repo's [Releases](https://github.com/bristinWild/forumer/releases) and the matching `delivery_module` and `storage_module` packages from the official Logos catalog, then, with Basecamp closed:
+**If the install says "Download failed".** Basecamp downloads `delivery_module` (about 100 MB) from GitHub with the app, and on a slow connection its downloader can give up before it finishes. Delivery 0.4 also brings the RLN modules (`rln_module`, `rln_lez_module`, `membership_allocation_client_module`), even on `logos.dev`, so there is more to download than before. Leave them ticked. If it keeps failing, install from files instead with `lgpm`, the Logos package manager's command line. Download  `forumer-<version>-<platform>.lgx` from this repo's [Releases](https://github.com/bristinWild/forumer/releases) and the matching `delivery_module` and `storage_module` packages from the official Logos catalog, then, with Basecamp closed:
 
   ```bash
   lgpm --modules-dir    ~/.local/share/Logos/LogosBasecamp/modules \
@@ -161,7 +171,7 @@ This produces a self-contained `.lgx` package for Basecamp's package manager.
 8. **My posts** lists everything this account wrote, whichever persona it used.
 9. **Backup & restore:** show your phrase, or restore an account on another instance.
 10. **Lock** (bottom of the sidebar) locks the account again.
-11. **Images:** in the new-topic sheet or under a reply, press **attach images** under the title and choose them in the system's file picker, or drop them on the composer. (The picker runs as its own program - `osascript` on macOS, `zenity` or `kdialog` on Linux - because inside Basecamp the view is drawn offscreen and a dialog opened from it would take it down.) The first time, the storage node starts (about two minutes); each picture then uploads, and **post** turns on once all of them are *ready*. In a thread, each image shows its preview at once and the full picture replaces it when the download finishes (often a minute or more; with *previews only* chosen in Settings, click the picture to fetch it).
+11. **Images:** in the new-topic sheet or under a reply, press **attach images or a video** under the title and choose them in the system's file picker, or drop them on the composer. (The picker runs as its own program - `osascript` on macOS, `zenity` or `kdialog` on Linux - because inside Basecamp the view is drawn offscreen and a dialog opened from it would take it down.) The first time, the storage node starts (about two minutes); each picture then uploads, and **post** turns on once all of them are *ready*. In a thread, each image shows its preview at once and the full picture replaces it when the download finishes (often a minute or more; with *previews only* chosen in Settings, click the picture to fetch it). For a video, choose or drop an MP4 or WebM (up to 25 MB, one per post, not together with pictures). In a thread, click the video card to fetch it, then press **open video** to play it in your system player.).
 12. **Private forums:** in the sidebar under *forums*, **new private forum** asks for a name and gives you an invite link to send to the people you want in. They open the link (or paste it into search, or press **join** and paste it), confirm, and the forum appears in their sidebar. On the forum's page, **copy invite link** gives the link again and **leave** removes the forum and its posts from this device.
 
 ### Sharing links
@@ -211,7 +221,7 @@ What a link carries, and why it is safe to share:
 
 | Part | Role |
 |---|---|
-| **`lib/forumer_core`** | The forum engine as a plain C++20 library with no Qt and no UI: identity, vault, recovery phrase, encrypted account files, signed posts, proof-of-work, post log, sync rules, thread rules, flood control, private forums, image sealing. It is reusable by any other app (a bot, a CLI, another UI) and fully unit-tested. |
+| **`lib/forumer_core`** | The forum engine as a plain C++20 library with no Qt and no UI: identity, vault, recovery phrase, encrypted account files, signed posts, proof-of-work, post log, sync rules, thread rules, flood control, private forums, image and video sealing. It is reusable by any other app (a bot, a CLI, another UI) and fully unit-tested. |
 | **`src/forumer_backend.*`** | The Basecamp backend. It wires `forumer_core` to `delivery_module` and `storage_module`, runs the timers (digests, retries, history, quota) and exposes state to the view through the `.rep` contract. `src/image_prep.*` re-encodes attached pictures. |
 | **`src/qml`** | The interface. `ForumStore.qml` turns the backend's properties and signals into what the screens show. |
 
@@ -230,6 +240,7 @@ forumer/                       (0700; every file below is 0600)
 │       ├── state.enc          rotation policy, persona counter, alias, followed domains, private forums and their keys (encrypted)
 │       └── own.enc            which posts this account wrote, their send state, replies read (encrypted)
 ├── media/tmp/                 a picture being uploaded or fetched (encrypted), deleted once done
+├── media/play/                a video opened from a card (decrypted, owner-only), deleted at the next launch
 ├── storage/                   this device's Logos Storage node (encrypted image blobs only)
 ├── media-rehost               whether fetched images are offered to others ("1"/"0")
 ├── media-autofull             whether full images load when a thread opens ("1"/"0")
@@ -375,18 +386,33 @@ Pictures go through **Logos Storage**; posts only carry references to them (`lib
 | Upload | One at a time, in the background, as soon as the storage node runs (it starts in the background shortly after unlocking, and takes one to two minutes). The file is uploaded under a fixed name, so its manifest says nothing about it. |
 | Post | Signed only once every picture has a CID. Each reference - `{cid, mime, size, sha256}` - is inside the signature (this field has existed since 0.2.2, so older versions still verify the post and show its text). |
 | Preview | Right after the post, the author's app sends a **preview** of each picture (JPEG, at most 96 KB, up to 1024 px) on the forum's topic, in up to three `mprev` pieces. It is sealed with a key derived from the full picture's signed hash (and the forum key in a private forum), and **signed with the post's own key** together with the post id and the picture's index - nobody else can attach a preview to a post. Receivers check the signature and keep it (sealed) next to the post, so **a thread shows its pictures the moment it opens, with no network contact**. Store nodes keep the pieces too; someone who missed them asks (`mask`) and any holder sends them again. |
-| Read | Opening a thread shows each preview at once and, with Settings → images → *load full images* (default), fetches the full picture from Storage in the background - otherwise on a click. The manifest's size is checked first, then the file is downloaded, decrypted and compared with the signed hash, size and type; anything else is refused, never shown. Pictures reach the view in memory, never written to disk in clear. A download that stops moving for a minute is restarted once. |
+| Read | Opening a thread shows each preview at once and, with Settings → images → *load full images* (default), fetches the full picture from Storage in the background - otherwise on a click. The manifest's size is checked first, then the file is downloaded, decrypted and compared with the signed hash, size and type; anything else is refused, never shown. Pictures reach the view in memory, never written to disk in clear (a video is the exception: see [Video](#video)). A download that stops moving for a minute is restarted once. |
 | Find the holder | Storage's own lookup (its DHT) takes a minute or more from a home connection, so Forumer also asks the forum: on click it sends `{"t":"mask","cid":…}` on the post's topic (sealed in a private forum), and a peer whose storage node holds the picture answers `{"t":"mhere","cid":…,"peer":…,"addrs":[…]}` after a short random delay (staying quiet if someone else answered first). The asker dials that node directly and asks it for the manifest. A peer answers only for pictures it uploaded (already announced on the DHT anyway) or, with re-hosting on, pictures it fetched; at most three holders are dialled per picture, and only ip4/ip6/dns addresses are accepted. |
 | Re-host | By default a picture you opened stays in your storage node and is offered to others, so it stays reachable while its author is offline. Settings → images → *just view* turns this off. |
 
 **Limits.** Fetches can be slow - a minute or more without a holder hint - because Storage first has to find who holds the file; a holder answers hints only while its storage node runs. Previews avoid all of this: they arrive with the post. A node behind a home router may be unreachable for others until it has settled, and fetching across two different home networks is still untested. Whoever serves you a picture can see your storage node's address, and while re-hosting is on, so can whoever fetches from you. In the public forum, someone who already has a given picture can tell whether a stored blob is that picture (the key comes from the picture); in a private forum the forum key prevents that.
+
+### Video
+
+A post can carry one video instead of pictures. It takes the same route as a picture (`lib/forumer_core/include/forumer_core/media.h`, `src/forumer_backend.cpp`), with these differences.
+
+| Step | What happens |
+|---|---|
+| Attach | MP4 or WebM, recognised by the file's own header and not its name, at most 25 MB. It is not re-encoded, so anything inside the file (location, device, time) travels with it. One video per post, never together with pictures. |
+| Seal and post | As for a picture: encrypted (with the forum key in a private forum), uploaded to Storage, and the signed post carries `{cid, mime, size, sha256}`. |
+| Preview | None. The card shows a play symbol, the type and the size. |
+| Read | Never fetched on its own, only when you click the card. The file is downloaded, decrypted and compared with the signed hash, size and type, then written to `media/play/` in the app's data folder (owner-only permissions) so the system player can open it. **open video**, or a click on the play symbol, hands it to the player. The folder is emptied at the next launch. |
+| Older versions | Show "an attachment this version can't show". The post text is unaffected. |
+
+**Limits.** Fetching a video between two instances has not been shown to work: a 16 MB video stalled at 0% twice on the second instance, where a small picture in the same setup took about five seconds. The 25 MB limit is a design limit, not a measured one, and the one-minute stall limit was tuned for pictures. A decrypted copy stays on disk until the next launch. Whoever serves you a video can see your storage node's address, as with a picture. A video does not play inside Basecamp.
+
 
 ### Which network
 
 | Network | What it is | Default |
 |---|---|---|
 | `logos.dev` | Logos devnet, open to anyone | ✅ |
-| `logos.test` | Official testnet; Delivery v0.3 runs RLN rate limiting there. With the pinned delivery_module v0.3.0 the node only starts with an active RLN membership registered on the LEZ testnet (from v0.3.1, delivery_module's docs say a membership is needed only to send) | |
+| `logos.test` | Official testnet; Delivery runs RLN rate limiting there, so sending needs an RLN membership. For Testnet v0.4 a new membership has to be registered on LEZ v0.4.1 | |
 
 Choose in **Settings → choose network** (takes effect after a restart; saved in the instance's data folder as `network`). For testing, `FORUMER_NETWORK=logos.test` overrides it. The two are separate networks: you only see people on the same one. Settings → network shows the one in use.
 
@@ -549,7 +575,7 @@ All 18 findings from the code review of 0.2.2 are fixed in 0.2.3:
 forumer/
 ├── flake.nix, metadata.json     Logos module build (logos-module-builder 0.3.2)
 ├── CMakeLists.txt
-├── assets/icon.png
+├── icons/icon.png               package icon, kept outside assets/ (see docs/releases/v0.3.0.md)
 ├── .github/workflows/
 │   ├── ci.yml                   unit and view tests, module build on Linux and macOS
 │   └── release.yml              .lgx packages attached to a GitHub release on a v* tag
@@ -581,7 +607,7 @@ forumer/
 
 | Layer | What | How |
 |---|---|---|
-| Unit | crypto, vault, recovery phrase, personas and rotation, account store, envelope signing and verification, PoW, post log and outbox, sync rules (digests, answers, retry backoff), thread placement, flood limits, private forums (keys, sealing on the wire and at rest, memberships), images (sealing, checks against the signed reference, private-forum keys) | `./scripts/test-core.sh` |
+| Unit | crypto, vault, recovery phrase, personas and rotation, account store, envelope signing and verification, PoW, post log and outbox, sync rules (digests, answers, retry backoff), thread placement, flood limits, private forums (keys, sealing on the wire and at rest, memberships), images and video (sealing, type and size checks against the signed reference, private-forum keys)| `./scripts/test-core.sh` |
 | View | Markdown sanitiser; link and invite parsing | `node scripts/test-markdown.mjs`, `node scripts/test-links.mjs` |
 | End to end | post → received; nested replies; offline → catch-up; outbox retry; hourly limits; restore | `./scripts/two-instances.sh` (needs the live `logos.dev` network) |
 | CI | GitHub Actions on every push and pull request: the `forumer_core` unit tests and the view tests, then the full module build on Linux (Ubuntu 24.04) and macOS 14 | `.github/workflows/ci.yml` |
@@ -593,23 +619,22 @@ Backend logs are prefixed `[forumer backend]` on the host's stderr.
 
 ### Delivery Module Compatibility
 
-Forumer v0.2.7 declares **Delivery Module >=0.3.0** and **Storage Module ~3.0.0** as runtime dependencies in `metadata.json`.
+Forumer v0.3.0 targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.4.0** and **Storage Module ~3.1.0** as runtime dependencies in `metadata.json`, and `flake.nix` pins the same versions (Delivery v0.4.0, Storage v3.1.0) for the build.
 
-**Tested configurations**
-- **Delivery v0.3.0**, the version pinned in `flake.nix`: a development build run with `nix run` on macOS arm64, on `logos.dev`. A post settles as sent, history is fetched from the store nodes, and two instances exchange posts in a private forum.
-- **Delivery v0.4.0 and Storage v3.0.2**, the v0.2.6 checks (the code is unchanged): topic publishing and cross-profile synchronisation, image previews and full-image rendering, cross-profile image visibility, image persistence after application restart, and the Basecamp QML sandbox regression tests (14/14 passed).
+**What Delivery 0.4 changes for Forumer**
+- Delivery 0.4.0 depends on the RLN modules (`rln_module`, `rln_lez_module`, `membership_allocation_client_module`), on `logos.dev` too. Package Manager installs them as dependencies.
+- `send` returns the message hash, and the send events lead with it. Forumer keys each post on whatever `send` returns and reads the first event argument, so no change was needed there.
+- A send can now be refused up front (for example `NotConnected` or `RateLimited`) with no event. Forumer keeps such a post pending and retries it with backoff; other errors mark it failed, and it stays available for retry.
+- The store nodes of `logos.dev` and `logos.test` were redeployed for Testnet v0.4. `storePeers()` lists the new ones; `FORUMER_STORE_PEERS` overrides them.
 
-**Not tested:** installing the package from the catalogue on a Basecamp whose only Delivery module is 0.3.x, and images on Delivery 0.3.x.
-
-**Why the range is `>=0.3.0`.** The newest stable Delivery module in the official catalogue is v0.3.3. Delivery v0.4.0 exists only as a release candidate, so v0.2.6 (which required `~0.4.0`) showed a conflict on the Delivery row in Package Manager. Forumer keys each send on whatever `send` returns and reads the first event argument, so the same code handles the request id of 0.3.x and the message hash of 0.4.x. The range has no upper bound, so a later Delivery release that changes `send` or its events could break Forumer.
+**Not supported**
+- **Delivery 0.3.x.** The store-sync wire format of 0.4 is not compatible with it. Use Forumer 0.2.7 there.
+- **Windows.** Delivery 0.4.0 has no Windows build with RLN, so it does not load there.
 
 **If Package Manager shows DOWNGRADE** on the Delivery row, the install would replace a newer Delivery module that you already have. Do not force it. Install the release `.lgx` from [Releases](https://github.com/bristinWild/forumer/releases) instead.
 
-The Nix build retains the Delivery v0.3.0 source input for interface generation because the public repository does not provide a matching v0.4.0 source tag. Forumer uses the existing Delivery API methods, whose signatures remain compatible with v0.4.0.
+**Basecamp compatibility:** Images need a Basecamp that includes the sandbox image provider ([logos-basecamp #514](https://github.com/logos-co/logos-basecamp/pull/514)), which is merged to master and on the `release/0.4.0` branch. On older builds a notice replaces the picture and the post text is unaffected. Checked on macOS arm64 with two Basecamp instances: the preview travels with the post and the full image is fetched through Logos Storage. Both instances ran on one Mac; transfer between separate networks is untested. Video does not need the image provider: it opens in your system player.
 
-**Basecamp compatibility:** Images need a Basecamp that includes the sandbox image provider ([logos-basecamp #514](https://github.com/logos-co/logos-basecamp/pull/514)), which is merged to master and on the `release/0.4.0` branch. On older builds a notice replaces the picture and the post text is unaffected. Checked on macOS arm64 with two Basecamp instances: the preview travels with the post and the full image is fetched through Logos Storage. Both instances ran on one Mac; transfer between separate networks is untested.
-
-This compatibility statement describes the tested runtime configurations; it does not claim that Forumer is built from Delivery v0.4.0 source code.
 
 ----
 
@@ -659,9 +684,12 @@ This compatibility statement describes the tested runtime configurations; it doe
 - [x] Video demo, FURPS self-assessment
 - [x] Full history for newcomers (week-by-week range requests over Delivery)
 - [x] History from the network's store nodes, with nobody else online
-- [x] 0.3 module stack (builder 0.3.2, delivery v0.3.0, storage v3.0.0); network choice logos.dev / logos.test
+- [x] 0.3 module stack (builder 0.3.2); network choice logos.dev / logos.test
+- [x] Testnet v0.4 stack: delivery v0.4.0, storage v3.1.0, Basecamp 0.4.0
 - [x] Storage file sharing between two nodes on storage v3 (both directions, 73–83 s per fetch)
 - [ ] Storage between two different home networks
+- [x] Video in posts (MP4 and WebM up to 25 MB, opened in the system player)
+- [ ] Play video inside Basecamp
 - Later: history snapshots through Logos Storage; RLN memberships for `logos.test` users
 
 ---

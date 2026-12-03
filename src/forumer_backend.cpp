@@ -297,8 +297,9 @@ void ForumerBackend::bootstrap() {
   // --- Subscribe to delivery_module events before starting the node ---------
 
   // Node health. connectionStateChanged (Connected / PartiallyConnected /
-  // Disconnected) is the only honest account of connectivity we get, so it
-  // drives the status PROP outright.
+  // Disconnected) is Delivery's own summary. Delivery 0.4.0 reports
+  // Disconnected about once a minute even while messages flow, so
+  // refreshStatus() weighs it against recent peer contact.
   modules().delivery_module.on(
       "connectionStateChanged", [this](const QVariantList &data) {
         if (data.isEmpty())
@@ -549,6 +550,17 @@ void ForumerBackend::refreshStatus() {
     setStatus(QStringLiteral("Joined — waiting for peers"));
     return;
   }
+
+  // Delivery 0.4.0 reports Disconnected about once a minute even while
+  // messages flow (two-instance test, logos.dev). Another peer answering
+  // recently is better evidence than the module's summary, so say what we
+  // can see instead of a bare "Disconnected".
+  constexpr qint64 kFlowingWindowMs = 5 * 60 * 1000;
+  if (m_connectionState == QLatin1String("Disconnected") && m_lastPeerMs > 0 &&
+      QDateTime::currentMSecsSinceEpoch() - m_lastPeerMs < kFlowingWindowMs) {
+    setStatus(QStringLiteral("Connected"));
+    return;
+  }
   setStatus(m_connectionState);
 }
 
@@ -776,6 +788,7 @@ void ForumerBackend::noteOwnPost(const fc::post::Post &post, uint64_t index) {
 
 void ForumerBackend::noteNetworkContact() {
   m_lastPeerMs = nowMs();
+  refreshStatus();
   // The first new post, or the first digest from another peer, this session.
   // (A peer's digest counts too: after a restart mid-restore the log may
   // already hold everything, and then no post is ever "new".)
@@ -1713,6 +1726,7 @@ void ForumerBackend::loadMediaSettings() {
   setMediaAutoFull(readTextFile(dataDir() + QStringLiteral("/media-autofull")) != QLatin1String("0"));
   // Left over from a session that ended mid-upload or mid-fetch.
   QDir(mediaDir() + QStringLiteral("/tmp")).removeRecursively();
+  QDir(mediaDir() + QStringLiteral("/play")).removeRecursively();
   publishMedia();
 }
 
@@ -1784,11 +1798,36 @@ QString ForumerBackend::attachImage(QString group, QString forum, QString path) 
 
   const std::string accountId = m_account->state().id;
   BusyScope busy(m_busy);
-  PreparedImage prep = runOffThread([&]() { return prepareImage(local); });
+  PreparedImage prep = runOffThread([&]() -> PreparedImage {
+    // A video is sent as it is; a picture is re-encoded first.
+    QFile probe(local);
+    if (probe.open(QIODevice::ReadOnly)) {
+      const QByteArray head = probe.read(64);
+      const std::string kind = fc::media::sniff(reinterpret_cast<const uint8_t *>(head.constData()),
+                                                static_cast<size_t>(head.size()));
+      if (fc::media::isVideo(kind)) {
+        PreparedImage video;
+        if (static_cast<size_t>(probe.size()) > fc::media::kMaxVideoBytes) {
+          video.error = QStringLiteral("That video is over 25 MB");
+          return video;
+        }
+        probe.seek(0);
+        video.bytes = probe.readAll();
+        video.mime = qs(kind);
+        return video;
+      }
+    }
+    return prepareImage(local);
+  });
   if (!prep.error.isEmpty())
     return prep.error;
   if (!m_account || m_account->state().id != accountId)
     return QStringLiteral("The account was locked");
+  const bool isVideo = fc::media::isVideo(prep.mime.toStdString());
+  for (const auto &a : m_attachments)
+    if (a.group == group && (isVideo || fc::media::isVideo(a.ref.mime)))
+      return QStringLiteral("A post can carry one video, or up to %1 images, not both")
+          .arg(fc::media::kMaxPerPost);
   const fc::forums::Forum *f = where == kForum ? nullptr : privateForum(where);
   if (where != kForum && !f)
     return QStringLiteral("You're not in that private forum");
@@ -1828,6 +1867,7 @@ QString ForumerBackend::attachImage(QString group, QString forum, QString path) 
   out.close();
 
   // Our own picture shows at once, without a round trip through Storage.
+  if (!isVideo)
   cachePut(qs(sealed->sha256) + QLatin1Char('|') + a.forum, dataUrl(prep.mime, prep.bytes));
   logEvent("media: attached " + std::to_string(sealed->size) + " bytes (" + prep.mime.toStdString() + ")");
   m_attachments.push_back(std::move(a));
@@ -2031,7 +2071,7 @@ QString ForumerBackend::loadMedia(QString postId, int index) {
     return QStringLiteral("No such image");
   const fc::post::MediaRef ref = post->content.media[static_cast<size_t>(index)];
   if (!fc::media::usable(ref))
-    return QStringLiteral("This attachment can't be shown (not a JPEG or PNG within 5 MB)");
+    return QStringLiteral("This attachment can't be shown (not a JPEG, PNG, MP4 or WebM within its size limit)");
   const std::string forum = post->content.forum;
 
   const QString key = qs(ref.sha256) + QLatin1Char('|') + qs(forum);
@@ -2270,9 +2310,31 @@ void ForumerBackend::mediaDownloadDone(const QJsonObject &p) {
     failMediaFetch(cid, QStringLiteral("The file doesn't match what the author signed - not shown"));
     return;
   }
-  const QString url = dataUrl(qs(f.ref.mime),
-                              QByteArray(reinterpret_cast<const char *>(image->data()), static_cast<qsizetype>(image->size())));
-  cachePut(qs(f.ref.sha256) + QLatin1Char('|') + qs(f.forum), url);
+  QString url;
+  if (fc::media::isVideo(f.ref.mime)) {
+    // Too big for a data: URL. Written to this app's own folder (owner only) so
+    // the system player can open it; the folder is cleared at the next launch.
+    const QString dir = mediaDir() + QStringLiteral("/play");
+    QDir().mkpath(dir);
+    ownerOnly(mediaDir(), true);
+    ownerOnly(dir, true);
+    const QString target = dir + QLatin1Char('/') + qs(f.ref.sha256).left(32) +
+                           (f.ref.mime == "video/webm" ? QStringLiteral(".webm") : QStringLiteral(".mp4"));
+    QFile out(target);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        out.write(reinterpret_cast<const char *>(image->data()), static_cast<qint64>(image->size())) !=
+            static_cast<qint64>(image->size())) {
+      failMediaFetch(cid, QStringLiteral("Couldn't save the video to play it"));
+      return;
+    }
+    out.close();
+    ownerOnly(target, false);
+    url = QUrl::fromLocalFile(target).toString();
+  } else {
+    url = dataUrl(qs(f.ref.mime),
+                  QByteArray(reinterpret_cast<const char *>(image->data()), static_cast<qsizetype>(image->size())));
+    cachePut(qs(f.ref.sha256) + QLatin1Char('|') + qs(f.forum), url);
+  }
   logEvent("media: loaded " + cid + " in " + std::to_string(nowMs() - f.startedMs) + " ms");
   const auto waiters = f.waiters;
   m_mediaFetches.erase(it);
@@ -2444,8 +2506,8 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
 #ifdef Q_OS_MACOS
   program = QStringLiteral("/usr/bin/osascript");
   args << QStringLiteral("-e")
-       << QStringLiteral("set fs to choose file with prompt \"Attach images to your post\" of type "
-                         "{\"public.jpeg\", \"public.png\", \"org.webmproject.webp\"} with multiple selections allowed")
+       << QStringLiteral("set fs to choose file with prompt \"Attach images or a video to your post\" of type "
+                         "{\"public.jpeg\", \"public.png\", \"org.webmproject.webp\", \"public.mpeg-4\", \"webm\"} with multiple selections allowed")
        << QStringLiteral("-e") << QStringLiteral("set out to \"\"")
        << QStringLiteral("-e") << QStringLiteral("repeat with f in fs")
        << QStringLiteral("-e") << QStringLiteral("set out to out & POSIX path of f & linefeed")
@@ -2455,12 +2517,12 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
   if (!QStandardPaths::findExecutable(QStringLiteral("zenity")).isEmpty()) {
     program = QStringLiteral("zenity");
     args << QStringLiteral("--file-selection") << QStringLiteral("--multiple")
-         << QStringLiteral("--separator=\n") << QStringLiteral("--title=Attach images")
-         << QStringLiteral("--file-filter=Images | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG *.WEBP");
+         << QStringLiteral("--separator=\n") << QStringLiteral("--title=Attach images or a video")
+         << QStringLiteral("--file-filter=Images and videos | *.jpg *.jpeg *.png *.webp *.mp4 *.webm *.JPG *.JPEG *.PNG *.WEBP *.MP4 *.WEBM");
   } else if (!QStandardPaths::findExecutable(QStringLiteral("kdialog")).isEmpty()) {
     program = QStringLiteral("kdialog");
     args << QStringLiteral("--getopenfilename") << QDir::homePath()
-         << QStringLiteral("*.jpg *.jpeg *.png *.webp") << QStringLiteral("--multiple")
+         << QStringLiteral("*.jpg *.jpeg *.png *.webp *.mp4 *.webm") << QStringLiteral("--multiple")
          << QStringLiteral("--separate-output");
   } else {
     return QStringLiteral("No file picker on this system: drop the images on the composer");
@@ -2499,6 +2561,32 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
   m_mediaNotice.clear();
   m_picker->start(program, args);
   publishMedia();
+  return QString();
+}
+
+
+QString ForumerBackend::openVideo(QString url) {
+  // Only a copy this app wrote itself, in its own play folder.
+  const QString path = QUrl(url).toLocalFile();
+  if (path.isEmpty())
+    return QStringLiteral("No file");
+  const QString playDir = QDir(mediaDir() + QStringLiteral("/play")).canonicalPath();
+  const QFileInfo info(path);
+  const QString real = info.canonicalFilePath();
+  if (playDir.isEmpty() || real.isEmpty() || !real.startsWith(playDir + QLatin1Char('/')))
+    return QStringLiteral("That isn't one of this app's videos");
+  const QString suffix = info.suffix().toLower();
+  if (suffix != QLatin1String("mp4") && suffix != QLatin1String("webm"))
+    return QStringLiteral("That isn't a video this app can open");
+#ifdef Q_OS_MACOS
+  const QString program = QStringLiteral("/usr/bin/open");
+#else
+  const QString program = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
+  if (program.isEmpty())
+    return QStringLiteral("No video player found. The file is at %1").arg(real);
+#endif
+  if (!QProcess::startDetached(program, QStringList{real}))
+    return QStringLiteral("Couldn't start the system player");
   return QString();
 }
 
@@ -2624,6 +2712,9 @@ QString ForumerBackend::showMedia(QString postId, int index) {
     return QStringLiteral("No such image");
   const auto ref = post->content.media[static_cast<size_t>(index)];
   if (!fc::media::usable(ref))
+    return QString();
+    // A video is never fetched on its own: the reader asks for it (loadMedia).
+  if (fc::media::isVideo(ref.mime))
     return QString();
   const std::string forum = post->content.forum;
   const QString key = qs(ref.sha256) + QLatin1Char('|') + qs(forum);
@@ -3684,23 +3775,27 @@ QStringList ForumerBackend::storePeers() const {
   if (!custom.isEmpty())
     return custom.split(QLatin1Char(','), Qt::SkipEmptyParts);
   if (networkPreset() == QLatin1String("logos.test"))
-    // The logos.test fleet (cluster 2). Not verified from here yet: override
-    // with FORUMER_STORE_PEERS if they change.
+    // The logos.test fleet (cluster 2), from the logos.test preset of
+    // logos-delivery at the revision delivery_module v0.4.0 pins. Override with
+    // FORUMER_STORE_PEERS if they change.
     return {
-        QStringLiteral("/dns4/node-01.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmQ9X2xDfPG3uL77V9piYDhjq14JhKCtcmNYsTMKNqrKCj"),
-        QStringLiteral("/dns4/node-01.gc-us-central1-a.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmF8WtwGPmeGHgYAX2277jHgy5cW9F7zsB8EqUjBZQAZQ3"),
-        QStringLiteral("/dns4/node-01.ac-cn-hongkong-c.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmL3oU95jh1BZHozn3uNhx8HEneirgr8M1jEAapzXGDqRF"),
-        QStringLiteral("/dns4/node-02.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmB8NYprrfQrgWVzsJtYWkfjsXbmJEGNMG6othXsQ53BwG"),
+        QStringLiteral("/dns4/node-01.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmN2cCRGr3UWnuvrguHWGPbey2KjCwiCRHE1ELYiPob9uH"),
+        QStringLiteral("/dns4/node-02.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmPafWwkUdmfNmm9agyNaKhHPkwLKRJx2WzP4YxCtZpsGT"),
+        QStringLiteral("/dns4/node-01.gc-us-central1-a.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmF2zynDrd5N4C3feScpojZy7B7guRcqtVhvynTrmUWqcG"),
+        QStringLiteral("/dns4/node-02.gc-us-central1-a.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmNaXL7SXLyAyqAPxpBDayVnD9R9S5AyMZUhoK6C2L5uEc"),
+        QStringLiteral("/dns4/node-01.ac-cn-hongkong-c.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmLMrXFsmuf8vB9hffn9DuKmjeY1uTsCjZwDrVyBtcBB45"),
+        QStringLiteral("/dns4/node-02.ac-cn-hongkong-c.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmUZVardTBhqmmTK6wHUAm3SB66mEv5SdfoKwf2X77wTk9"),
     };
-  // The logos.dev fleet (cluster 3): the six entry nodes, peer ids as our own
-  // node discovered them.
+  // The logos.dev fleet (cluster 3), redeployed for Testnet v0.4: the six store
+  // nodes of the logos.dev preset of logos-delivery, at the revision
+  // delivery_module v0.4.0 pins.
   return {
-      QStringLiteral("/dns4/delivery-01.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmTUbnxLGT9JvV6mu9oPyDjqHK4Phs1VDJNUgESgNSkuby"),
-      QStringLiteral("/dns4/delivery-02.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmMK7PYygBtKUQ8EHp7EfaD3bCEsJrkFooK8RQ2PVpJprH"),
-      QStringLiteral("/dns4/delivery-01.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm4S1JYkuzDKLKQvwgAhZKs9otxXqt8SCGtB4hoJP1S397"),
-      QStringLiteral("/dns4/delivery-02.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm8Y9kgBNtjxvCnf1X6gnZJW5EGE4UwwCL3CCm55TwqBiH"),
-      QStringLiteral("/dns4/delivery-01.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm8YokiNun9BkeA1ZRmhLbtNUvcwRr64F69tYj9fkGyuEP"),
-      QStringLiteral("/dns4/delivery-02.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAkvwhGHKNry6LACrB8TmEFoCJKEX29XR5dDUzk3UT3UNSE"),
+      QStringLiteral("/dns4/delivery-01.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmQabBHENv6kgCHAT8Cic517WQqE6RRtrmKVRCDVfazVNj"),
+      QStringLiteral("/dns4/delivery-02.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmHCgyhHbfhoSdWcsU1ka7Dpx9ZEXfi2qDqSGL2RwnNv4t"),
+      QStringLiteral("/dns4/delivery-01.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAkwEoBh8ALMQDQbK2augCbpc4Ex8mt4e2JWpP9xnSPetoi"),
+      QStringLiteral("/dns4/delivery-02.gc-us-central1-a.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm9FDUrL2iGDsEFYntjLAFrZEoENgEYjHvPvM14acFCZ3Z"),
+      QStringLiteral("/dns4/delivery-01.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmGrh92YTu2UpCHeY8tWAfUhwCkzt48zcX2jjrimQrbEbq"),
+      QStringLiteral("/dns4/delivery-02.ac-cn-hongkong-c.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAm4e3iRT5XumvXDGy2Xa2XybTJsLtqkTiEQacjs2zq661K"),
   };
 }
 
@@ -3895,6 +3990,19 @@ void ForumerBackend::sendOwn(const std::string &id) {
   m_lastSeenOnWire.insert(qs(id), nowMs());
   const auto r = publishTo(post->content.forum, fc::sync::encodePost(*post));
   if (!r.ok) {
+    // Delivery 0.4 refuses a send up front, without an event, when the node
+    // is not connected yet or its rate limit is spent. Neither is the post's
+    // fault: keep it pending, and the retry tick sends it again with backoff.
+    const bool transient = r.error.find("NotConnected") != std::string::npos ||
+                           r.error.find("RateLimited") != std::string::npos;
+    if (transient) {
+      m_posts->markState(id, fc::SendState::Pending, std::string());
+      publishOwnStates();
+      logEvent("send of " + id + " refused, will retry: " + r.error);
+      emit messageStateChanged(qs(id), QStringLiteral("pending"), QString());
+      publishSyncState();
+      return;
+    }
     m_posts->markState(id, fc::SendState::Failed, r.error);
     publishOwnStates();
     logEvent("send of " + id + " failed: " + r.error);

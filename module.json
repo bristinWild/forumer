@@ -7,5 +7,5 @@
     "category": "social",
     "description": "A private, serverless forum for Logos Basecamp over Logos Delivery (Waku).",
     "repository": "https://github.com/bristinWild/forumer",
-    "catalog": "https://raw.githubusercontent.com/bristinWild/forumer-catalog/main/logos-repo.json"
+    "catalog": "https://apps.bristinborah.com/logos-repo.json"
 }

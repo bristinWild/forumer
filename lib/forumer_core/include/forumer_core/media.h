@@ -35,12 +35,23 @@
 
 namespace forumer::media {
 
-inline constexpr size_t kMaxImageBytes = 5 * 1024 * 1024;   // per image, after re-encoding
-inline constexpr size_t kMaxPerPost = post::kMaxMedia;      // 4
-inline constexpr size_t kBlobOverhead = 4 + 16;             // magic + Poly1305 tag
+inline constexpr size_t kMaxImageBytes = 5 * 1024 * 1024;    // per image, after re-encoding
+inline constexpr size_t kMaxVideoBytes = 25 * 1024 * 1024;   // per video, sent as it is
+inline constexpr size_t kMaxPerPost = post::kMaxMedia;       // 4
+inline constexpr size_t kBlobOverhead = 4 + 16;              // magic + Poly1305 tag
 
-/// The image types a post may carry (what the backend re-encodes to).
+/// The media types a post may carry: JPEG and PNG (re-encoded by the backend),
+/// MP4 and WebM video (sent as they are).
 bool allowedMime(std::string_view mime);
+
+/// Whether `mime` is one of the video types.
+bool isVideo(std::string_view mime);
+
+/// The size limit for `mime`, or 0 for a type that isn't allowed.
+size_t maxBytesFor(std::string_view mime);
+
+/// "image/jpeg", "image/png", "video/mp4" or "video/webm" from the first bytes,
+/// or "" for anything else.
 
 /// "image/jpeg" / "image/png" from the first bytes, or "" for anything else.
 std::string sniff(const uint8_t* data, size_t size);

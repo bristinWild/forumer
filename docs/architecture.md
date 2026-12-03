@@ -1,10 +1,10 @@
-# Forumer architecture and protocol guide (v0.2.5 candidate)
+# Forumer architecture and protocol guide (v0.3.0)
 
 > Implementation reference: [`hardening/v0.2.5`](https://github.com/bristinWild/forumer/tree/hardening/v0.2.5), reviewed 2026-10-18. This is an implementation guide, not a claim that all platform/runtime scenarios have been verified. For threat coverage, see [security.md](security.md); for evidence, see [testing.md](testing.md).
 
 ## What Forumer is
 
-Forumer is a peer-to-peer discussion application implemented as a Logos Basecamp `ui_qml` module. Users write topics and replies without creating a server account, email identity, or phone-number profile. Posts are signed locally and exchanged over Logos Delivery. Image blobs are processed locally and exchanged through Logos Storage. Private-forum traffic is encrypted under keys distributed through invitation links.
+Forumer is a peer-to-peer discussion application implemented as a Logos Basecamp `ui_qml` module. Users write topics and replies without creating a server account, email identity, or phone-number profile. Posts are signed locally and exchanged over Logos Delivery. Image blobs are processed locally and exchanged through Logos Storage, and a post can carry one video the same way. Private-forum traffic is encrypted under keys distributed through invitation links.
 
 **Privacy is not anonymity at the transport layer.** A network observer can correlate the node's network address, connection metadata, and publication timing. Public posts and signed keys remain observable and may be stored by peers indefinitely. A private-forum invite is a bearer secret; anyone holding it can participate.
 
@@ -48,7 +48,7 @@ forumer_core (lib/forumer_core/)
 | `flood.h` | Admission and computational budgets for posts and unsigned sync requests. |
 | `forums.h`, `sealed.h` | Private-forum key derivation, authenticated encryption of network messages and local records. |
 | `post_store.h` | Local persistent post log, queryable threads, previews, and outbox state. |
-| `media.h`, `src/image_prep.*` | Image preparation, authenticated media references, previews and storage interactions. |
+| `media.h`, `src/image_prep.*` | Image preparation, video type and size checks, authenticated media references, previews and storage interactions. |
 | `src/delivery_module_transport.*` | Adapter between Forumer's sync protocol and Delivery module APIs. |
 | `src/qml/ForumStore.qml` | Client-side state and backend interface wiring. |
 | `src/qml/links.js`, `markdown.js` | Validated deep-link processing and safe text formatting. |
@@ -59,7 +59,7 @@ Each account has a locally generated master secret, protected at rest by a passw
 
 A post is an immutable signed envelope. `post.h` describes the flow: canonicalize the signed fields, find a proof-of-work nonce, sign the canonical data and nonce with Ed25519, then derive a content ID from the signed message. Verification checks the payload shape/size, work, signature and ID. The 32-hex post ID identifies *content* and is not an account identifier. A retry of the same post retains its ID.
 
-Limits defined in `post.h`: 200-byte title, 10,000-byte body, up to three domains, up to four image references, and 16 KiB maximum encoded post envelope. Author-controlled timestamps are not trusted as network timing evidence.
+Limits defined in `post.h`: 200-byte title, 10,000-byte body, up to three domains, up to four image references or one video, and 16 KiB maximum encoded post envelope. Author-controlled timestamps are not trusted as network timing evidence.
 
 ## Public and private forums
 
@@ -78,6 +78,7 @@ A request or digest is not evidence that a peer accepted an object until corresp
 Attached images are locally decoded, resized/processed, re-encoded to strip metadata, and uploaded to Storage; the signed post carries a media reference (CID, MIME, size and checksum), not inline image bytes. A preview travels with the post and is shown at once; the full image is fetched in the background (or on a click, with previews only chosen in Settings) and verified against the author's signed reference.Private-forum media are sealed with a forum-dependent key. Preview transfer and MediaAsk discovery are rate-budgeted. Re-hosting can be disabled.
 
 PNG/JPEG pipeline behavior is verified in CI; WebP decode compatibility is not. Image display in Basecamp needs a build that includes the upstream sandbox image provider (Basecamp PR #514, merged to master and on `release/0.4.0`), not only the Forumer module build. The execution cost of `storage_module.exists()` has not been benchmarked.
+A video takes the same route with three differences: it is sent as it is (MP4 or WebM, at most 25 MB, one per post and never with pictures), it has no preview, and it is fetched only on a click. The decrypted file is written to `media/play/` (owner-only) so the system player can open it, and that folder is emptied at the next launch. Fetching a video between two peers has not been shown to work.
 
 ## Flood-control layers
 
@@ -92,7 +93,7 @@ These quotas are *local per peer*, not network-level transport throttling. A3's 
 
 ## Deployment and compatibility
 
-`metadata.json` declares Forumer **v0.2.7**, type `ui_qml`, runtime Delivery dependency `>=0.3.0`, Storage `~3.0.0`, and `forumer.open` intent. The Nix flake uses logos-module-builder `0.3.2`, with Delivery **v0.3.0 as a build-time interface input** and Storage `v3.0.0` as a build input. Do not confuse Nix build-time inputs with the versions installed in a target Basecamp runtime.
+`metadata.json` declares Forumer **v0.3.0**, type `ui_qml`, runtime Delivery dependency `~0.4.0`, Storage `~3.1.0`, and `forumer.open` intent. The Nix flake uses logos-module-builder `0.3.2`, with Delivery **v0.4.0** and Storage **v3.1.0** as build inputs. Do not confuse Nix build-time inputs with the versions installed in a target Basecamp runtime.
 
 The release workflow builds installable portable LGX packages for **Linux x86_64** and **macOS arm64**, and a cross-built **Windows x86_64** package. The Windows package is experimental: it has not been installed or run in a Windows Basecamp, and images must be attached by dragging them onto the composer, because there is no file picker on Windows yet. A separate, manually triggered workflow also cross-builds the Windows DLL and package on Ubuntu; a green cross-build is not evidence of Windows runtime support.
 

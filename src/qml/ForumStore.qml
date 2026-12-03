@@ -195,18 +195,24 @@ Item {
     function attachmentsReady(group) {
         return store.attachments(group).every(function (a) { return a.state === "ready"; });
     }
-    function attachmentNote(group) {
+       function attachmentNote(group) {
         var list = store.attachments(group);
         if (list.length === 0) return "";
+        var video = list.some(function (a) { return (a.mime || "").indexOf("video/") === 0; });
         var waiting = list.filter(function (a) { return a.state !== "ready"; }).length;
         if (list.some(function (a) { return a.state === "failed"; }))
-            return "an image couldn't be uploaded - retry or remove it";
-        if (waiting === 0) return list.length === 1 ? "image ready" : list.length + " images ready";
+            return video ? "the video couldn't be uploaded - retry or remove it"
+                         : "an image couldn't be uploaded - retry or remove it";
+        if (waiting === 0)
+            return video ? "video ready" : list.length === 1 ? "image ready" : list.length + " images ready";
         if (store.storageState === "starting" || store.storageState === "off")
-            return "starting the storage node (about 2 minutes the first time) - images upload once it runs";
+            return "starting the storage node (about 2 minutes the first time) - "
+                   + (video ? "the video uploads" : "images upload") + " once it runs";
         if (store.storageState === "failed")
-            return "the storage node didn't start: " + (store.media.detail || "") + " - press retry on an image";
-        return "uploading " + waiting + (waiting === 1 ? " image" : " images") + " - you can post once done";
+            return "the storage node didn't start: " + (store.media.detail || "") + " - press retry on the "
+                   + (video ? "video" : "image");
+        return video ? "uploading the video - you can post once done"
+                     : "uploading " + waiting + (waiting === 1 ? " image" : " images") + " - you can post once done";
     }
     function attachImage(group, forum, path, onErr) {
         store.call(store.backend.attachImage(group, forum, String(path)), null, onErr);
@@ -252,7 +258,7 @@ Item {
         catch (e) { return []; }
     }
     function mediaNote(list) {
-        return list && list.length > 0 ? (list.length === 1 ? "1 image" : list.length + " images") : "";
+        return list && list.length > 0 ? (list.length === 1 ? "1 file" : list.length + " files") : "";
     }
     function sizeText(bytes) {
         var n = Number(bytes) || 0;

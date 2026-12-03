@@ -115,6 +115,7 @@ public:
   QString retryAttachment(QString group, QString id) override;
   QString clearAttachments(QString group) override;
   QString pickImages(QString group, QString forum) override;
+  QString openVideo(QString url) override;
   QString loadMedia(QString postId, int index) override;
   QString chooseMediaRehost(bool on) override;
   QString chooseMediaAutoFull(bool on) override;
