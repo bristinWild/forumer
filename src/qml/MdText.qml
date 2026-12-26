@@ -3,8 +3,8 @@ import "markdown.js" as Md
 
 // A post body, rendered from Markdown: headings, bold, italic, lists, quotes,
 // code and links. Images and HTML are never loaded (markdown.js). The text can
-// be selected and copied (read-only, like the thread title). Links open in the
-// browser only when clicked, and only http(s) ones.
+// be selected and copied (read-only, like the thread title). A click on
+// an http(s) link shows its address to copy (LinkSheet).
 TextEdit {
     id: md
 
@@ -22,9 +22,7 @@ TextEdit {
     selectionColor: Ui.borderStrong
     selectedTextColor: Ui.text
 
-    onLinkActivated: function (link) {
-        if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link);
-    }
+    onLinkActivated: function (link) { Ui.webLinkClicked(link); }
 
     HoverHandler {
         cursorShape: md.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor

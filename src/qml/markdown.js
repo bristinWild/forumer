@@ -2,13 +2,14 @@
 
 // Markdown for post bodies. Bodies are stored and sent as plain Markdown (the
 // envelope's `body` field is unchanged), and rendered with Qt's Markdown
-// support. Two helpers:
+// support. Three helpers:
 //
 //   safe(md)  - what may be handed to a MarkdownText renderer. Raw HTML and
 //               images are neutralised, so a post can never make this app
 //               fetch anything from the network (an image URL would reveal
 //               the reader's IP address to whoever posted it) or inject
 //               markup. Code spans and fenced blocks are left as written.
+//   webUrl(link) - the address behind a clicked link, safe to show and copy.
 //   plain(md) - one line of text for excerpts, lists and notices.
 
 // A "<" is shown literally when an odd number of backslashes stands right
@@ -127,6 +128,19 @@ function safe(md, linkColor) {
         if (scanCode(line).open) paragraphOpen = true;
     }
     return lines.join("\n");
+}
+
+// A clicked link as it may be shown and copied: http(s) only, with anything
+// outside printable ASCII percent-encoded, so an address can't hide behind
+// look-alike letters, invisible characters or reversed text. "" if it isn't one.
+function webUrl(link) {
+    var s = String(link || "");
+    if (!/^https?:\/\/[^\/?#]/i.test(s)) return "";
+    try {
+        return s.replace(/[\ud800-\udbff][\udc00-\udfff]|[^\x21-\x7e]/g, encodeURIComponent);
+    } catch (e) {
+        return "";      // half a character: not a usable address
+    }
 }
 
 function plain(md) {
