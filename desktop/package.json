@@ -1,0 +1,19 @@
+{
+  "name": "forumer-desktop",
+  "version": "0.0.1",
+  "description": "Forumer in its own window on a computer, outside Basecamp. Experimental.",
+  "private": true,
+  "license": "Apache-2.0",
+  "main": "main.cjs",
+  "scripts": {
+    "build:server": "node scripts/build-server.mjs",
+    "build:engine": "bash scripts/build-engine.sh",
+    "build:storage": "bash scripts/build-storage.sh",
+    "build": "npm run build:server && npm run build:engine",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2"
+  }
+}

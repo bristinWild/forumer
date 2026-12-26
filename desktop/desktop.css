@@ -1,0 +1,24 @@
+/* Forumer on a computer: the phone page with a sidebar layout when the window is wide.
+   Injected into phone.html by scripts/build-server.mjs. Below 820px wide nothing
+   changes, so a narrow window still looks like the phone. */
+@media (min-width: 820px) {
+  #app { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #view { grid-column: 2; grid-row: 1; }
+  #bottom { grid-column: 2; grid-row: 2; }
+
+  /* The tab bar becomes a sidebar. It stays visible in a thread and while typing. */
+  .tabs, body.detail .tabs, body.typing .tabs {
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 4px;
+    grid-column: 1; grid-row: 1 / span 2;
+    padding: 20px 12px; border-top: 0; border-right: 1px solid var(--border-soft);
+  }
+  .tabs::before { content: "Forumer"; font: 700 22px/1.2 "Chakra Petch", system-ui, sans-serif; letter-spacing: -0.01em; color: var(--text); padding: 4px 14px 18px; }
+  .tab { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 15px; }
+  .tab:hover { background: var(--hover); color: var(--text); }
+  .tab.on { background: var(--accent-soft); color: var(--text); }
+  .tab .badge { position: static; margin-left: auto; }
+
+  .page { max-width: 760px; padding: 28px 32px 120px; }
+  .page.thread { padding-bottom: 32px; }
+  .fab { right: 32px; bottom: 32px; }
+}
