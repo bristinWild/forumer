@@ -828,16 +828,16 @@
         "rln_module": "rln_module"
       },
       "locked": {
-        "lastModified": 1796087236,
-        "narHash": "sha256-Yj1lYS2bVM4Dc6OzzOeEoA6UoH6Q9kRhwal5bX2RXTE=",
+        "lastModified": 1797246732,
+        "narHash": "sha256-1b6v0epaAaQ2me13GVp03ErcgN7H2p6CiM/YbcgjuJA=",
         "owner": "logos-co",
         "repo": "logos-delivery-module",
-        "rev": "acfe1027050fd5eb9e6283daec77ba41634a5473",
+        "rev": "c35b100c7837d4ba4b4b324097fd28bbe70ac2ca",
         "type": "github"
       },
       "original": {
         "owner": "logos-co",
-        "ref": "v0.4.0",
+        "ref": "v0.4.2",
         "repo": "logos-delivery-module",
         "type": "github"
       }
@@ -5293,17 +5293,17 @@
         "zerokit": "zerokit"
       },
       "locked": {
-        "lastModified": 1795827910,
-        "narHash": "sha256-hiWZ1Cs6Lb4C+Umn6+B0jcUAnpX9BeWQlJama//bbSE=",
+        "lastModified": 1797006052,
+        "narHash": "sha256-fAJ1e0NMuWPf1Y/gL57Mzt61S4O37IlVEFwLCFbfOuw=",
         "ref": "refs/heads/master",
-        "rev": "686d3b78084fb567a288378b10297fd31a07de8f",
-        "revCount": 2841,
+        "rev": "7c442339141a5e8b4a058e440812bcec3806b55a",
+        "revCount": 2892,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/logos-messaging/logos-delivery"
       },
       "original": {
-        "rev": "686d3b78084fb567a288378b10297fd31a07de8f",
+        "rev": "7c442339141a5e8b4a058e440812bcec3806b55a",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/logos-messaging/logos-delivery"
@@ -51701,16 +51701,16 @@
         "nixpkgs-windows": "nixpkgs-windows_627"
       },
       "locked": {
-        "lastModified": 1796045714,
-        "narHash": "sha256-y7wBqMbqFf6j+V2vOGg/H+PbHeUxy8ybWpgLRwWamx0=",
-        "ref": "refs/tags/v0.6.0",
-        "rev": "e614fea314da7502c26bff765eb5a69e4c95e4a6",
-        "revCount": 1023,
+        "lastModified": 1796948498,
+        "narHash": "sha256-3R9OGoBvXMqDtAsH2ypyZGRBbmlVwlH2kJ7i1U1Uf7Y=",
+        "ref": "refs/tags/v0.6.1",
+        "rev": "4fb2fec27a456101844f5a5dc9e4c37eddcec385",
+        "revCount": 1030,
         "type": "git",
         "url": "https://github.com/logos-storage/logos-storage-nim"
       },
       "original": {
-        "ref": "refs/tags/v0.6.0",
+        "ref": "refs/tags/v0.6.1",
         "type": "git",
         "url": "https://github.com/logos-storage/logos-storage-nim"
       }
@@ -84135,16 +84135,16 @@
         "logos-storage": "logos-storage"
       },
       "locked": {
-        "lastModified": 1796073653,
-        "narHash": "sha256-MLC2uNO3DbMTiQsy6ISybBOc7iXQJOk+HdlnMs81DBA=",
+        "lastModified": 1796999330,
+        "narHash": "sha256-eWLdeVqUvfgSC8EvJREGbRyVcBfLGZAd8zoopIf/lFc=",
         "owner": "logos-co",
         "repo": "logos-storage-module",
-        "rev": "bded2b231ca5ad57ddb2dc68e0d085f078f3752b",
+        "rev": "ecea43aed02afd33c30b13779d22c5e3d18b3936",
         "type": "github"
       },
       "original": {
         "owner": "logos-co",
-        "ref": "v3.1.0",
+        "ref": "v3.2.0",
         "repo": "logos-storage-module",
         "type": "github"
       }

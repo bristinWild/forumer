@@ -383,9 +383,16 @@ void ForumerBackend::bootstrap() {
   // logos.test runs RLN and refuses to start a node without an active RLN
   // membership (registered on the LEZ testnet); logos.dev runs without it.
   // The two are separate fleets: peers only see others on the same one.
+  //
+  // pluginKadDiscovery off: since v0.4.2 delivery_module runs peer discovery
+  // on libp2p_module by default, and a node on either network then fails to
+  // start where that module isn't installed. It is only an optional dependency
+  // of delivery_module, so a fresh install may not have it. Off, discovery
+  // runs inside delivery_module, as it did in v0.4.0.
   const QJsonObject cfg{
       {"mode", "Core"},
       {"preset", networkPreset()},
+      {"messagingOverrides", QJsonObject{{"pluginKadDiscovery", false}}},
   };
   const QString cfgJson = QString::fromUtf8(QJsonDocument(cfg).toJson(QJsonDocument::Compact));
   logEvent("network: " + networkPreset().toStdString());
@@ -3776,7 +3783,7 @@ QStringList ForumerBackend::storePeers() const {
     return custom.split(QLatin1Char(','), Qt::SkipEmptyParts);
   if (networkPreset() == QLatin1String("logos.test"))
     // The logos.test fleet (cluster 2), from the logos.test preset of
-    // logos-delivery at the revision delivery_module v0.4.0 pins. Override with
+    // logos-delivery at the revision delivery_module v0.4.2 pins. Override with
     // FORUMER_STORE_PEERS if they change.
     return {
         QStringLiteral("/dns4/node-01.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmN2cCRGr3UWnuvrguHWGPbey2KjCwiCRHE1ELYiPob9uH"),
@@ -3788,7 +3795,7 @@ QStringList ForumerBackend::storePeers() const {
     };
   // The logos.dev fleet (cluster 3), redeployed for Testnet v0.4: the six store
   // nodes of the logos.dev preset of logos-delivery, at the revision
-  // delivery_module v0.4.0 pins.
+  // delivery_module v0.4.2 pins.
   return {
       QStringLiteral("/dns4/delivery-01.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmQabBHENv6kgCHAT8Cic517WQqE6RRtrmKVRCDVfazVNj"),
       QStringLiteral("/dns4/delivery-02.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmHCgyhHbfhoSdWcsU1ka7Dpx9ZEXfi2qDqSGL2RwnNv4t"),

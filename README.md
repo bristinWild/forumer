@@ -87,7 +87,7 @@ nix run            # run Forumer in a standalone Basecamp window
 
 The first build downloads the Logos modules (delivery, storage) and can take a while.
 
-Build inputs: logos-module-builder **0.3.2**, delivery_module **v0.4.0**, storage_module **v3.1.0**. The v0.3.0 module metadata declares **Delivery ~0.4.0** and **Storage ~3.1.0** as runtime dependencies, for Logos Testnet v0.4 and Basecamp 0.4.0.
+Build inputs: logos-module-builder **0.3.2**, delivery_module **v0.4.2**, storage_module **v3.2.0**. `metadata.json` declares **Delivery ~0.4.2** and **Storage ^3.1.1** as runtime dependencies, for Logos Testnet v0.4 and Basecamp 0.4.2.
 
 On macOS the first launch asks whether to accept incoming network connections: choose **Allow** (the delivery and storage nodes listen for peers).
 
@@ -131,7 +131,7 @@ Forumer is served pre-built from its own Logos module catalog, [`bristinWild/bri
    ```
    https://apps.bristinborah.com/logos-repo.json
    ```
-2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (~0.4.0) and `storage_module` (~3.1.0); Package Manager installs the RLN modules that Delivery 0.4 depends on. See [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
+2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (~0.4.2) and `storage_module` (^3.1.1); Package Manager installs the RLN modules that Delivery 0.4 depends on. See [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
 3. Open **Forumer** from the sidebar.
 
 Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.0 needs Basecamp 0.4.0 or later; on Delivery 0.3.x use Forumer 0.2.7.
@@ -619,10 +619,11 @@ Backend logs are prefixed `[forumer backend]` on the host's stderr.
 
 ### Delivery Module Compatibility
 
-Forumer v0.3.0 targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.4.0** and **Storage Module ~3.1.0** as runtime dependencies in `metadata.json`, and `flake.nix` pins the same versions (Delivery v0.4.0, Storage v3.1.0) for the build.
+Forumer targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.4.2** and **Storage Module ^3.1.1** as runtime dependencies in `metadata.json`, and `flake.nix` builds against Delivery v0.4.2 and Storage v3.2.0. Storage 3.1.1 is accepted because Basecamp 0.4.2 bundles it; Forumer calls nothing that changed between the two. (The released 0.3.0 package declares Delivery ~0.4.0 and Storage ~3.1.0.)
 
 **What Delivery 0.4 changes for Forumer**
 - Delivery 0.4.0 depends on the RLN modules (`rln_module`, `rln_lez_module`, `membership_allocation_client_module`), on `logos.dev` too. Package Manager installs them as dependencies.
+- Since 0.4.2, Delivery runs peer discovery on `libp2p_module` by default and its node does not start without it, although it lists that module only as optional. Forumer sets `pluginKadDiscovery` to `false`, so discovery runs inside Delivery and `libp2p_module` is not needed.
 - `send` returns the message hash, and the send events lead with it. Forumer keys each post on whatever `send` returns and reads the first event argument, so no change was needed there.
 - A send can now be refused up front (for example `NotConnected` or `RateLimited`) with no event. Forumer keeps such a post pending and retries it with backoff; other errors mark it failed, and it stays available for retry.
 - The store nodes of `logos.dev` and `logos.test` were redeployed for Testnet v0.4. `storePeers()` lists the new ones; `FORUMER_STORE_PEERS` overrides them.
@@ -685,7 +686,8 @@ Forumer v0.3.0 targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.
 - [x] Full history for newcomers (week-by-week range requests over Delivery)
 - [x] History from the network's store nodes, with nobody else online
 - [x] 0.3 module stack (builder 0.3.2); network choice logos.dev / logos.test
-- [x] Testnet v0.4 stack: delivery v0.4.0, storage v3.1.0, Basecamp 0.4.0
+- [x] Testnet v0.4 stack: delivery v0.4.2, storage v3.2.0
+- [ ] Re-test on Basecamp 0.4.2
 - [x] Storage file sharing between two nodes on storage v3 (both directions, 73–83 s per fetch)
 - [ ] Storage between two different home networks
 - [x] Video in posts (MP4 and WebM up to 25 MB, opened in the system player)

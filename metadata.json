@@ -12,11 +12,11 @@
   "dependencies": [
     {
       "name": "delivery_module",
-      "version": "~0.4.0"
+      "version": "~0.4.2"
     },
     {
       "name": "storage_module",
-      "version": "~3.1.0"
+      "version": "^3.1.1"
     }
   ],
   "provides": [
