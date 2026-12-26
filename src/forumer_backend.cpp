@@ -1414,25 +1414,30 @@ QString ForumerBackend::startStorageNode() {
     return QString();
   }
 
-  // Our own node keeps its blocks under this instance's data folder, so two
-  // instances on one machine don't share a repository. We pick the TCP port
-  // ourselves (rather than 0 = any) so we know it: a node that isn't
-  // reachable from outside announces no address, so share codes are built
-  // from this port and the machine's own addresses. (v3 has no separate
-  // discovery port: discovery runs over the libp2p DHT.)
-  m_storageListenPort = 30000 + static_cast<int>(QRandomGenerator::global()->bounded(20000));
-  const QJsonObject cfg{
-      {"data-dir", dataDir() + QStringLiteral("/storage")},
-      {"listen-port", m_storageListenPort},
-      {"log-level", "info"},
-  };
+  // The storage module's own saved settings, or its defaults: the ones
+  // Basecamp's package downloader starts it with. Storage 3.1 refuses to
+  // create a node without a network to join, and everyone has to be on the
+  // same one to fetch each other's files. init() saves what it is given for
+  // the next app that starts the node, so nothing of Forumer's goes in there.
+  QJsonObject cfg;
+  if (LogosResult saved = modules().storage_module.loadConfigOrDefault(); saved.success)
+    cfg = QJsonDocument::fromJson(saved.getString().toUtf8()).object();
+
+  // Except a TCP port when none is set (0 = any), so we know it: a node that
+  // isn't reachable from outside announces no address, so share codes and
+  // holder hints are built from this port and the machine's own addresses.
+  m_storageListenPort = cfg.value(QStringLiteral("listen-port")).toInt();
+  if (m_storageListenPort <= 0) {
+    m_storageListenPort = 30000 + static_cast<int>(QRandomGenerator::global()->bounded(20000));
+    cfg.insert(QStringLiteral("listen-port"), m_storageListenPort);
+  }
   const QString cfgJson = QString::fromUtf8(QJsonDocument(cfg).toJson(QJsonDocument::Compact));
 
   const bool created = modules().storage_module.init(cfgJson);
-  // init() fails when a node already exists (Basecamp's package downloader
-  // runs one): attach to it. libstorageVersion() only answers when there is
-  // a node to ask.
-  m_storageAttached = !created && modules().storage_module.libstorageVersion().success;
+  // init() also fails when a node already exists (Basecamp's package
+  // downloader runs one): attach to it. network() only answers when there is
+  // a node; libstorageVersion() answers without one.
+  m_storageAttached = !created && modules().storage_module.network().success;
   if (m_storageAttached)
     m_storageListenPort = 0;  // not our config: we don't know that node's port
   if (!created && !m_storageAttached) {
