@@ -185,16 +185,16 @@ Rectangle {
             }
 
             // ── Network hint ──────────────────────────────────────────────────
-            // logos.test needs an RLN membership to send, so on it posts sit on
-            // "sending…" and then fail. Say so where the connection is shown.
+            // logos.test sends nothing until the node has an RLN membership.
+            // Delivery gets one by itself; say so until a message goes out.
             Text {
-                visible: sidebar.store.network === "logos.test"
+                visible: sidebar.store.rlnWaiting
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 Layout.leftMargin: 22
                 Layout.rightMargin: 14
                 wrapMode: Text.WordWrap
-                text: "logos.test needs an RLN membership to send, so posts stay on sending… and then fail. Switch to logos.dev in Settings."
+                text: "waiting for the RLN membership on logos.test. the first time this can take 15 minutes; posts are sent once it is active."
                 font.family: Ui.mono
                 font.pixelSize: Ui.size.caption
                 color: Ui.sending

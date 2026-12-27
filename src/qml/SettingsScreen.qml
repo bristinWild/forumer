@@ -192,10 +192,14 @@ Page {
     }
 
     Section {
+        // Basecamp's apps share one Delivery node, which keeps its network until
+        // Basecamp quits: closing and reopening Forumer changes nothing.
+        readonly property bool pending: settings.store.network.length > 0 && settings.store.networkNext.length > 0
+                                        && settings.store.networkNext !== settings.store.network
         title: "choose network"
-        caption: settings.store.networkNext !== settings.store.network && settings.store.networkNext.length > 0
-                 ? "restart forumer to switch to " + settings.store.networkNext : ""
-        note: "logos.dev works for everyone. logos.test is the official testnet, but it runs RLN rate limiting: a node starts there only with an active RLN membership registered on the LEZ testnet. the two are separate networks - you only see people on the same one."
+        caption: pending ? "still on " + settings.store.network : ""
+        note: (pending ? "to switch to " + settings.store.networkNext + ", quit basecamp completely, reopen it, and open forumer before other apps.\n\n" : "")
+              + "logos.dev works for everyone. logos.test is the official testnet and runs RLN rate limiting: the first time, basecamp needs up to 15 minutes to get a free RLN membership before posts are sent. the two are separate networks - you only see people on the same one."
 
         ColumnLayout {
             Layout.fillWidth: true

@@ -9,6 +9,7 @@ add_executable(forumer_core_tests
     test_post_store.cpp
     test_sync.cpp
     test_thread.cpp
+    test_enr.cpp
     test_flood.cpp
     test_inbox.cpp
     test_history.cpp

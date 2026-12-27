@@ -1,6 +1,6 @@
 # Forumer
 
-> **v0.3.1, for Logos Testnet v0.4:** [Release notes](docs/releases/v0.3.1.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows is not supported yet: Delivery 0.4.0 does not load on Windows (there are no RLN builds for it). Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
+> **v0.3.2, for Logos Testnet v0.4:** [Release notes](docs/releases/v0.3.2.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows support is experimental and installs differently: see [Windows](docs/windows.md). Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
 
 **A private, serverless discussion forum for Logos Basecamp.**
 
@@ -134,7 +134,7 @@ Forumer is served pre-built from its own Logos module catalog, [`bristinWild/bri
 2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (~0.4.2) and `storage_module` (^3.1.1); Package Manager installs the RLN modules that Delivery 0.4 depends on. See [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
 3. Open **Forumer** from the sidebar.
 
-Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.1 was tested on Basecamp 0.4.2; on Delivery 0.3.x use Forumer 0.2.7.
+Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.2 was tested on Basecamp 0.4.2; on Delivery 0.3.x use Forumer 0.2.7.
 
 **If the install says "Download failed".** Basecamp downloads `delivery_module` (about 100 MB) from GitHub with the app, and on a slow connection its downloader can give up before it finishes. Two things help:
 
@@ -412,9 +412,9 @@ A post can carry one video instead of pictures. It takes the same route as a pic
 | Network | What it is | Default |
 |---|---|---|
 | `logos.dev` | Logos devnet, open to anyone | ✅ |
-| `logos.test` | Official testnet; Delivery runs RLN rate limiting there, so sending needs an RLN membership. For Testnet v0.4 a new membership has to be registered on LEZ v0.4.1 | |
+| `logos.test` | Official testnet, with RLN rate limiting. Delivery gets the node a free RLN membership by itself the first time, which can take 15 minutes; posts are sent once it is active. Not available on Windows | |
 
-Choose in **Settings → choose network** (takes effect after a restart; saved in the instance's data folder as `network`). For testing, `FORUMER_NETWORK=logos.test` overrides it. The two are separate networks: you only see people on the same one. Settings → network shows the one in use.
+Choose in **Settings → choose network** (takes effect after quitting and reopening Basecamp itself, because its apps share one Delivery node; saved in the instance's data folder as `network`). For testing, `FORUMER_NETWORK=logos.test` overrides it. The two are separate networks: you only see people on the same one. Settings → network shows the one in use.
 
 `delivery_module` runs one node for every app in a Basecamp instance. If another app created that node first, Forumer joins it as it is, with the network that app chose, while Settings → network still shows Forumer's own choice.
 
@@ -503,7 +503,7 @@ There is no server to throttle anyone, so every peer applies the same rules to w
 | Re-sends | Answers to digests are capped (240 per minute), so digests can't turn a peer into an amplifier. |
 | Sizes | 16 KB per post, 24 KB per network message. |
 
-Rate-Limiting Nullifiers (RLN), which Delivery v0.3 enforces on `logos.test`, could later replace the new-key budget with a per-member cryptographic limit.
+On `logos.test`, Delivery attaches a Rate-Limiting Nullifier (RLN) proof to every message and limits a node to 600 messages per 10 minutes. Nodes there do not check incoming proofs yet, so Forumer keeps its own limits. RLN could later replace the new-key budget with a per-member cryptographic limit.
 
 Proof-of-work hashes the whole post on every try, so a long post costs more to mine (a 10 KB anonymous post takes seconds). Mining, like unlocking (Argon2id, 256 MiB), runs on a worker thread, so sync carries on meanwhile; the composer shows *signing…*. Changing the work to a fixed-size hash would make it cheaper for long posts, but every peer would have to upgrade at once, so it waits for a format version change.
 
@@ -692,7 +692,7 @@ Forumer targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.4.2** a
 - [ ] Storage between two different home networks
 - [x] Video in posts (MP4 and WebM up to 25 MB, opened in the system player)
 - [ ] Play video inside Basecamp
-- Later: history snapshots through Logos Storage; RLN memberships for `logos.test` users
+- Later: history snapshots through Logos Storage
 
 ---
 

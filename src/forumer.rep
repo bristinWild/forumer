@@ -190,9 +190,10 @@ class Forumer
 
     // ── Network ───────────────────────────────────────────────────────────────
     // Which Logos Delivery fleet to join: "logos.dev" (default; no RLN) or
-    // "logos.test" (runs RLN: needs an active RLN membership on the LEZ
-    // testnet, or the node won't start). Saved for this instance; applies
-    // after a restart. The fleets are separate - peers see only their own.
+    // "logos.test" (runs RLN: Delivery gets the node a free membership, and
+    // sending works once that is active). Saved for this instance; applies
+    // after Basecamp itself is restarted, since its apps share one node.
+    // The fleets are separate - peers see only their own.
     SLOT(QString chooseNetwork(QString preset))
 
     // ── Storage (experiment) ──────────────────────────────────────────────────
@@ -242,10 +243,14 @@ class Forumer
     // waitMin: minutes until the next one is allowed, when left is 0.
     PROP(QString quotaJson="{}" READONLY)
 
-    // The network this run joined ("logos.dev" | "logos.test"), and the one
-    // chosen for the next start (differs until restarted).
+    // The network the Delivery node is on ("logos.dev" | "logos.test", or
+    // "cluster N" for another app's own), and the one chosen in Settings
+    // (differs until Basecamp is restarted).
     PROP(QString network="" READONLY)
     PROP(QString networkNext="" READONLY)
+    // On logos.test: nothing has gone out yet, so the RLN membership may still
+    // be on its way. False on logos.dev and once a message is sent.
+    PROP(bool rlnWaiting=false READONLY)
 
     // App version, from metadata.json.
     PROP(QString appVersion="" READONLY)
