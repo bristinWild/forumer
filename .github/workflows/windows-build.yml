@@ -48,6 +48,10 @@ jobs:
             tar -tzf "$file" > contents.txt
             grep -oE 'variants/[^/]+' contents.txt | sort -u
             grep -q 'variants/windows-x86_64/.*\.dll' contents.txt || { echo "$file: no windows-x86_64 DLL"; exit 1; }
+            tar -xzOf "$file" manifest.json > manifest.json
+            jq -c '{name, version, dependencies, optional_dependencies}' manifest.json
+            # Nothing may require a module that has no Windows build.
+            jq -e '[.dependencies[] | .name? // .] - ["delivery_module", "storage_module"] == []' manifest.json
           done
       - uses: actions/upload-artifact@v4
         with:

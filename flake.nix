@@ -33,10 +33,11 @@
       # for logos.dev, which runs without RLN; logos.test needs RLN.
       # Drop it once the official package installs on Windows.
       deliveryMeta = builtins.fromJSON (builtins.readFile "${delivery_module}/metadata.json");
-      deliveryMetaFile = builtins.toFile "metadata.json" (builtins.toJSON (deliveryMeta // {
+      deliveryMetaOptional = deliveryMeta // {
         dependencies = builtins.filter (d: d != "rln_module") deliveryMeta.dependencies;
         optional_dependencies = deliveryMeta.optional_dependencies ++ [ "rln_module" ];
-      }));
+      };
+      deliveryMetaFile = builtins.toFile "metadata.json" (builtins.toJSON deliveryMetaOptional);
       deliveryWindows = ((import "${delivery_module}/flake.nix").outputs (delivery_module.inputs // {
         self = delivery_module;
         logos-module-builder = logos-module-builder // {
@@ -49,12 +50,23 @@
           };
         };
       })).packages.x86_64-windows;
+      # The manifest, which is what Basecamp checks, is written from the
+      # metadata.json in the library's source, not from configFile: point the
+      # packager at the changed one. That has to be a file in this repo, so make
+      # sure it still matches Delivery's.
+      deliveryWindowsLib =
+        if builtins.fromJSON (builtins.readFile ./nix/delivery-windows/metadata.json) != deliveryMetaOptional
+        then throw "nix/delivery-windows/metadata.json is out of date with delivery_module's"
+        else (deliveryWindows.lib-portable or deliveryWindows.lib) // { src = ./nix/delivery-windows; };
+      bundlers = logos-module-builder.inputs;
     in
     forumer // {
       packages = forumer.packages // {
         x86_64-windows = forumer.packages.x86_64-windows // {
-          delivery-lgx-portable = deliveryWindows.lgx-portable;
-          delivery-install-portable = deliveryWindows.install-portable;
+          delivery-lgx-portable =
+            bundlers.nix-bundle-lgx.bundlers.x86_64-windows.portable deliveryWindowsLib;
+          delivery-install-portable =
+            bundlers.nix-bundle-logos-module-install.bundlers.x86_64-windows.portable deliveryWindowsLib;
         };
       };
     };

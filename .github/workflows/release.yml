@@ -76,7 +76,9 @@ jobs:
             echo "build attempt $i failed, retrying"; sleep 20
           done
           file="$(find -L result-delivery -name '*.lgx' | head -n1)"
-          version="$(tar -xzOf "$file" manifest.json | jq -r .version)"
+          tar -xzOf "$file" manifest.json > manifest.json
+          jq -e '.dependencies == []' manifest.json || { echo "Delivery still requires a module"; exit 1; }
+          version="$(jq -r .version manifest.json)"
           name="delivery_module-${version}-windows-x86_64-no-rln"
           cp "$file" "dist/${name}.lgx"
           (cd dist && shasum -a 256 "${name}.lgx" > "${name}.sha256")
