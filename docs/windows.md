@@ -17,6 +17,10 @@ The official Delivery package requires `rln_module`, which in turn requires `rln
 
 The build attached here is Delivery v0.4.2 from the official source with one change: `rln_module` is optional. Delivery's own CI builds and tests the same thing on Windows, but doesn't publish it. Use the official package once it installs on Windows; Package Manager may offer to replace this one before then, which would bring the problem back.
 
+## What was checked
+
+An automated run on Windows with Basecamp 0.4.2: Forumer loads, opens its database and joins `logos.dev`. **Not checked:** installing the two files through Package Manager, posting, pictures, the file picker and videos.
+
 ## Limits
 
 - **`logos.dev` only.** This is Forumer's default network and runs without RLN. `logos.test` needs RLN, so it does not work on Windows.
