@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs
     .readFileSync(path.join(here, "../src/qml/markdown.js"), "utf8")
     .replace(/^\.pragma library\s*$/m, "");
-const Md = new Function(source + "; return { safe, plain, codeSpans, scanCode };")();
+const Md = new Function(source + "; return { safe, webUrl, plain, codeSpans, scanCode };")();
 
 let failures = 0;
 function check(name, ok, detail) {
@@ -109,6 +109,18 @@ check("image becomes its alt text", Md.safe("![cat](http://x/c.png)", "#60a5fa")
 check("bad link colour falls back", Md.safe("[a](https://a.b)", "red;x").indexOf("#60a5fa") >= 0);
 check("plain() strips markup", Md.plain("**bold** and `code`") === "bold and code");
 check("plain() drops escape backslashes", Md.plain("\\<b>bold</b> after") === "<b>bold</b> after");
+
+// webUrl: what the link sheet shows and copies.
+check("web link passes unchanged", Md.webUrl("https://logos.co/a?b=1&c=%20#d") === "https://logos.co/a?b=1&c=%20#d");
+check("http and upper case pass", Md.webUrl("HTTP://Logos.co") === "HTTP://Logos.co");
+for (const bad of ["", undefined, null, "javascript:alert(1)", "file:///etc/passwd", "basecamp://intent/x",
+                   " https://a.b", "https://", "https:///a", "mailto:a@b.c", "https://a.b/\ud800"])
+    check("not a web link: " + JSON.stringify(bad), Md.webUrl(bad) === "");
+check("look-alike letters are encoded", Md.webUrl("https://\u0430pple.com") === "https://%D0%B0pple.com");
+check("reversed and invisible text is encoded",
+      Md.webUrl("https://a.b/\u202egpj\u200b") === "https://a.b/%E2%80%AEgpj%E2%80%8B");
+check("line breaks can't split an address", Md.webUrl("https://a.b/\nx") === "https://a.b/%0Ax");
+check("emoji are encoded whole", Md.webUrl("https://a.b/\ud83d\ude00") === "https://a.b/%F0%9F%98%80");
 
 // codeSpans: CommonMark's backtick rule, conservative around backslashes.
 const spans = function (s) { return JSON.stringify(Md.codeSpans(s)); };

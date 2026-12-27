@@ -15,16 +15,16 @@ This document separates **source-level checks**, **unit tests**, **integration r
 | Headless view | `nix build .#integration-test -L` | QML launch/navigation smoke tests. |
 | Local module | `nix build -L` | Native Logos module build. |
 | Standalone | `nix build .#ui-dev -L` | Standalone Forumer/host launcher build. |
-| Windows cross-compile | `nix build .#packages.x86_64-windows.lib -L` | Windows DLL cross-build (preferred CI host is Ubuntu). |
-| Windows package | `nix build .#packages.x86_64-windows.lgx -L` | Windows LGX packaging, not an in-Basecamp install test. |
+| Windows package | `nix build .#packages.x86_64-windows.lgx-portable -L` (on x86_64 Linux) | The package a released Basecamp installs. Plain `.lgx` is a `-dev` variant, which only development builds accept. |
+| Delivery for Windows | `nix build .#packages.x86_64-windows.delivery-lgx-portable -L` (on x86_64 Linux) | Delivery with `rln_module` optional. |
 
 ## Automated CI workflows
 
 - `.github/workflows/ci.yml` — core, JS safety guards, image pipeline and native module builds on Linux/macOS.
 - `.github/workflows/e3-ui.yml` — headless QML smoke suite.
 - `.github/workflows/e3-two-node-manual.yml` — **manual**, shared `logos.dev` network; synthetic accounts only; two-node public topic/reply/restart sync and three-node private-forum sync/non-member isolation; only short-lived summary artifact (seven days). **Never treat this as isolated network CI.**
-- `.github/workflows/windows-build.yml` — **manual**, Linux-hosted MinGW cross-build, DLL check and Windows LGX build; seven-day summary, not distributable binary artifact.
-- `.github/workflows/release.yml` — on `v*` tag, package and attach Linux x86_64, macOS arm64, and Windows x86_64 LGX plus SHA256 files; Windows runtime remains **unverified**.
+- `.github/workflows/windows-build.yml` — **manual**, cross-builds the Windows packages on Linux, then installs the released Basecamp on a Windows machine and checks that Forumer loads, opens its database and joins `logos.dev`. It posts nothing.
+- `.github/workflows/release.yml` — on `v*` tag, attach Linux x86_64, macOS arm64 and Windows x86_64 LGX plus SHA256 files, and Delivery for Windows. It fails if a package lacks the variant a released Basecamp installs.
 
 ## Evidence available at documentation time
 
@@ -39,9 +39,9 @@ This document separates **source-level checks**, **unit tests**, **integration r
 | E3 public multi-node | Pass on shared-network manual Actions #2 | Signed topic, cross-peer reply, restart/catch-up. |
 | E3 private forum | Pass on shared-network manual Actions #2 | Three independent synthetic identities, member sync and non-member isolation. |
 | Linux/macOS module builds | Pass on CI | Platform build is not release installer acceptance testing. |
-| Windows x86_64 cross-build | Pass on manual Actions #1 | DLL and LGX build, **not** native Windows/Basecamp runtime test. |
-| Official Logos Testnet 0.4 | Run before each release | Forumer 0.3.0 targets it; the results are recorded in `docs/releases/v0.3.0.md`. |
-| Windows distribution in release workflow | Packaged | Windows x86_64 LGX is included in the tag workflow; native Windows Basecamp install/runtime remains unverified. |
+| Windows x86_64 build and run | Pass on manual Actions #4 | Loads in Basecamp 0.4.2 on Windows and joins `logos.dev`; no posting, media or Package Manager install. |
+| Official Logos Testnet 0.4 | Run before each release | Forumer 0.3.1 targets it; the results are recorded in `docs/releases/v0.3.1.md`. |
+| Windows distribution in release workflow | Packaged | Windows x86_64 LGX is included in the tag workflow; with the Delivery build it needs; installing through Package Manager is not tested. |
 | Basecamp image-provider PR #514 | Not merged at review time | Target Basecamp must include required image-provider patch. |
 | Sender transport-failure persistence | Deferred | An explicit injected sender-offline test was not completed. |
 

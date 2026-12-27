@@ -197,6 +197,15 @@ Item {
             id: joinForum
             store: store
         }
+        // Last, so it also covers the composer (links in its preview).
+        LinkSheet {
+            id: linkSheet
+            objectName: "linkSheet"
+        }
+        Connections {
+            target: Ui
+            function onWebLinkClicked(link) { linkSheet.show(link); }
+        }
         // An invite link was opened (intent, or pasted into search): ask.
         Connections {
             target: store
@@ -251,9 +260,10 @@ Item {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: composer.visible || newForum.visible || joinForum.visible
+        enabled: linkSheet.visible || composer.visible || newForum.visible || joinForum.visible
         onActivated: {
-            if (joinForum.visible) { joinForum.close(); store.pendingInvite = null; }
+            if (linkSheet.visible) linkSheet.close();
+            else if (joinForum.visible) { joinForum.close(); store.pendingInvite = null; }
             else if (newForum.visible) newForum.close();
             else composer.close();
         }

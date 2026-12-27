@@ -12,6 +12,9 @@ QtObject {
 
     property bool dark: true
 
+    // A web link in some post was clicked; Main shows it (LinkSheet).
+    signal webLinkClicked(string link)
+
     function pick(d, l) { return ui.dark ? d : l; }
 
     // ── Colours ───────────────────────────────────────────────────────────────

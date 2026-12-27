@@ -44,8 +44,10 @@ Rectangle {
         width: Math.min(parent.width - 2 * Ui.space.l, sheet.panelWidth)
         // Header and buttons stay put; only the content between them scrolls,
         // so a long message can never push "post" out of reach (review F15).
+        // Three gaps: the rule's row has no height of its own (its margins are
+        // negative), but the layout still puts a gap on each side of it.
         height: Math.min(parent.height - 2 * Ui.space.l,
-                         header.implicitHeight + body.implicitHeight + footer.implicitHeight + 2 * 28 + 2 * 20 + 1)
+                         header.implicitHeight + body.implicitHeight + footer.implicitHeight + 2 * 28 + 3 * 20)
         y: Math.max(Ui.space.l, Math.min(96, (parent.height - height) / 2))
         radius: Ui.radius.sheet
         color: Ui.surface

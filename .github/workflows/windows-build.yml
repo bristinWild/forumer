@@ -1,58 +1,118 @@
-name: Windows Cross-Build (experimental)
+name: Windows build and run
 
+# Cross-builds Forumer and its Delivery for Windows on Linux (Nix doesn't run on
+# Windows), then runs them in the released Basecamp on a real Windows machine.
+# The run joins the public logos.dev network but creates no account and posts
+# nothing.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  BASECAMP_VERSION: "0.4.2"
+
 jobs:
-  windows-cross-build:
-    name: Windows x86_64 cross-build
+  build:
+    name: cross-build
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: DeterminateSystems/nix-installer-action@main
         with:
           extra-conf: |
             extra-substituters = https://cache.nix.logos.co/public
-            extra-trusted-public-keys = public:l4HrXgL4nw246+LBh2SOJyhz64BoGegOYLheT/iIAPU=
-
-      - name: Build Windows module library
+            extra-trusted-public-keys = public:zaDAOkd+E3cQyFm9J7qejQYd9HoLJc1SJvnk68hNWeI=
+      - name: Build
         run: |
-          nix build .#packages.x86_64-windows.lib -L --fallback -o result-windows-lib
-
-      - name: Verify Windows DLL exists
+          mkdir -p packages tree
+          for target in lgx-portable delivery-lgx-portable install-portable delivery-install-portable; do
+            for i in 1 2 3; do
+              nix build -L ".#packages.x86_64-windows.$target" --fallback -o "result-$target" && break
+              [ "$i" = 3 ] && exit 1
+              echo "build attempt $i failed, retrying"; sleep 20
+            done
+          done
+          cp -L result-lgx-portable/*.lgx packages/
+          cp -L result-delivery-lgx-portable/*.lgx packages/
+          cp -rL --no-preserve=mode result-install-portable tree/forumer
+          cp -rL --no-preserve=mode result-delivery-install-portable tree/delivery
+          find tree -maxdepth 3
+      - name: Check the packages install in a released Basecamp
         run: |
-          find -L result-windows-lib -type f -name '*.dll' -print -quit | grep -q .
-          echo "PASS: Windows DLL artifact generated"
-
-      - name: Build Windows LGX package
-        run: |
-          nix build .#packages.x86_64-windows.lgx -L --fallback -o result-windows-lgx
-
-      - name: Summarize
-        if: always()
-        env:
-          RESULT: ${{ job.status }}
-        run: |
-          mkdir -p windows-summary
-          printf 'Windows x86_64 cross-build: %s\n' "$RESULT" > windows-summary/result.txt
-
-      - name: Upload seven-day summary
-        if: always()
-        uses: actions/upload-artifact@v4
+          for file in packages/*.lgx; do
+            tar -tzf "$file" > contents.txt
+            grep -oE 'variants/[^/]+' contents.txt | sort -u
+            grep -q 'variants/windows-x86_64/.*\.dll' contents.txt || { echo "$file: no windows-x86_64 DLL"; exit 1; }
+            tar -xzOf "$file" manifest.json > manifest.json
+            jq -c '{name, version, dependencies, optional_dependencies}' manifest.json
+            # Nothing may require a module that has no Windows build.
+            jq -e '[.dependencies[] | .name? // .] - ["delivery_module", "storage_module"] == []' manifest.json
+          done
+      - uses: actions/upload-artifact@v4
         with:
-          name: windows-build-summary
-          path: windows-summary/result.txt
+          name: windows-packages
+          path: packages/*.lgx
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tree
+          path: tree
+          retention-days: 1
+
+  run:
+    name: run in Basecamp on Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tree
+          path: tree
+      - name: Install Basecamp
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $setup = "logos-basecamp-$env:BASECAMP_VERSION-x86_64-setup.exe"
+          gh release download $env:BASECAMP_VERSION -R logos-co/logos-basecamp -p $setup
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process ".\$setup" -ArgumentList '/S', '/D=C:\basecamp' -Wait -PassThru
+          if ($p.ExitCode -or -not (Test-Path C:\basecamp\bin\LogosBasecamp.exe)) { throw "install failed ($($p.ExitCode))" }
+      - name: Forumer starts and joins logos.dev
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_FORCE_STDERR_LOGGING: "1"
+          LOGOS_NO_SCHEME_REGISTER: "1"
+          FORUMER_NETWORK: logos.dev
+        run: |
+          # A non-ASCII folder on purpose: Windows user names often have one.
+          $user = New-Item -ItemType Directory "$env:RUNNER_TEMP\bc-é"
+          $log = "$env:RUNNER_TEMP\forumer.log"
+          $env:FORUMER_LOG_FILE = $log
+          $app = Start-Process C:\basecamp\bin\LogosBasecamp.exe -PassThru `
+            -RedirectStandardError host.err -RedirectStandardOutput host.out -ArgumentList @(
+              '--new-instance', '--user-dir', "`"$user`"",
+              '--module', "`"$PWD\tree\forumer`"",
+              '--modules-dir', "`"$PWD\tree\delivery\modules`"")
+          $need = 'post log open at', 'nodeStarted success=1', 'joined /forumer/'
+          $missing = $need
+          for ($i = 0; $i -lt 150 -and $missing -and -not $app.HasExited; $i++) {
+            Start-Sleep 1
+            $text = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+            $missing = @($need | Where-Object { -not "$text".Contains($_) })
+          }
+          $exited = $app.HasExited
+          if (-not $exited) { taskkill /T /F /PID $app.Id | Out-Null }
+          '--- Forumer'; if (Test-Path $log) { Get-Content $log }
+          '--- Basecamp'; Get-Content host.err, host.out -Tail 150
+          if ($exited) { throw "Basecamp exited early ($($app.ExitCode))" }
+          if ($missing) { throw "never logged: $($missing -join ', ')" }
+          'PASS: Forumer loaded on Windows and joined the forum'
+          exit 0

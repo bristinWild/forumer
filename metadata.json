@@ -1,7 +1,7 @@
 {
   "name": "forumer",
   "display_name": "Forumer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "ui_qml",
   "interface": "universal",
   "category": "social",
@@ -12,11 +12,11 @@
   "dependencies": [
     {
       "name": "delivery_module",
-      "version": "~0.4.0"
+      "version": "~0.4.2"
     },
     {
       "name": "storage_module",
-      "version": "~3.1.0"
+      "version": "^3.1.1"
     }
   ],
   "provides": [

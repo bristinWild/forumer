@@ -19,13 +19,16 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux-x86_64
+            variant: linux-amd64
             target: .#lgx-portable
           - os: macos-15
             platform: macos-arm64
+            variant: darwin-arm64
             target: .#lgx-portable
           - os: ubuntu-24.04
             platform: windows-x86_64
-            target: .#packages.x86_64-windows.lgx
+            variant: windows-x86_64
+            target: .#packages.x86_64-windows.lgx-portable
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +42,7 @@ jobs:
           # prebuilt Logos SDK, Qt and modules instead of compiling them.
           extra-conf: |
             extra-substituters = https://cache.nix.logos.co/public
-            extra-trusted-public-keys = public:l4HrXgL4nw246+LBh2SOJyhz64BoGegOYLheT/iIAPU=
+            extra-trusted-public-keys = public:zaDAOkd+E3cQyFm9J7qejQYd9HoLJc1SJvnk68hNWeI=
       - name: Build portable package
         # Downloads from the binary caches occasionally drop mid-transfer:
         # retry, and build anything that still can't be fetched (--fallback).
@@ -54,9 +57,31 @@ jobs:
           version="$(jq -r .version metadata.json)"
           file="$(find -L result -name '*.lgx' | head -n1)"
           test -n "$file" || { echo "no .lgx in result/"; ls -laR result; exit 1; }
+          # A released Basecamp installs only this variant, never "<variant>-dev".
+          tar -tzf "$file" > contents.txt
+          grep -q "variants/${{ matrix.variant }}/" contents.txt || {
+            echo "the package has no ${{ matrix.variant }} variant:"; grep -oE 'variants/[^/]+' contents.txt | sort -u; exit 1; }
           mkdir -p dist
           cp "$file" "dist/forumer-${version}-${{ matrix.platform }}.lgx"
           (cd dist && shasum -a 256 *.lgx > "forumer-${version}-${{ matrix.platform }}.sha256")
+          ls -la dist
+      # The official Delivery can't be installed on Windows yet (see flake.nix):
+      # ship the build that can, for people to install first.
+      - name: Add Delivery for Windows
+        if: matrix.platform == 'windows-x86_64'
+        run: |
+          for i in 1 2 3; do
+            nix build -L .#packages.x86_64-windows.delivery-lgx-portable --fallback -o result-delivery && break
+            [ "$i" = 3 ] && exit 1
+            echo "build attempt $i failed, retrying"; sleep 20
+          done
+          file="$(find -L result-delivery -name '*.lgx' | head -n1)"
+          tar -xzOf "$file" manifest.json > manifest.json
+          jq -e '.dependencies == []' manifest.json || { echo "Delivery still requires a module"; exit 1; }
+          version="$(jq -r .version manifest.json)"
+          name="delivery_module-${version}-windows-x86_64-no-rln"
+          cp "$file" "dist/${name}.lgx"
+          (cd dist && shasum -a 256 "${name}.lgx" > "${name}.sha256")
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:

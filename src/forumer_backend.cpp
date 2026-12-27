@@ -383,9 +383,16 @@ void ForumerBackend::bootstrap() {
   // logos.test runs RLN and refuses to start a node without an active RLN
   // membership (registered on the LEZ testnet); logos.dev runs without it.
   // The two are separate fleets: peers only see others on the same one.
+  //
+  // pluginKadDiscovery off: since v0.4.2 delivery_module runs peer discovery
+  // on libp2p_module by default, and a node on either network then fails to
+  // start where that module isn't installed. It is only an optional dependency
+  // of delivery_module, so a fresh install may not have it. Off, discovery
+  // runs inside delivery_module, as it did in v0.4.0.
   const QJsonObject cfg{
       {"mode", "Core"},
       {"preset", networkPreset()},
+      {"messagingOverrides", QJsonObject{{"pluginKadDiscovery", false}}},
   };
   const QString cfgJson = QString::fromUtf8(QJsonDocument(cfg).toJson(QJsonDocument::Compact));
   logEvent("network: " + networkPreset().toStdString());
@@ -1407,25 +1414,30 @@ QString ForumerBackend::startStorageNode() {
     return QString();
   }
 
-  // Our own node keeps its blocks under this instance's data folder, so two
-  // instances on one machine don't share a repository. We pick the TCP port
-  // ourselves (rather than 0 = any) so we know it: a node that isn't
-  // reachable from outside announces no address, so share codes are built
-  // from this port and the machine's own addresses. (v3 has no separate
-  // discovery port: discovery runs over the libp2p DHT.)
-  m_storageListenPort = 30000 + static_cast<int>(QRandomGenerator::global()->bounded(20000));
-  const QJsonObject cfg{
-      {"data-dir", dataDir() + QStringLiteral("/storage")},
-      {"listen-port", m_storageListenPort},
-      {"log-level", "info"},
-  };
+  // The storage module's own saved settings, or its defaults: the ones
+  // Basecamp's package downloader starts it with. Storage 3.1 refuses to
+  // create a node without a network to join, and everyone has to be on the
+  // same one to fetch each other's files. init() saves what it is given for
+  // the next app that starts the node, so nothing of Forumer's goes in there.
+  QJsonObject cfg;
+  if (LogosResult saved = modules().storage_module.loadConfigOrDefault(); saved.success)
+    cfg = QJsonDocument::fromJson(saved.getString().toUtf8()).object();
+
+  // Except a TCP port when none is set (0 = any), so we know it: a node that
+  // isn't reachable from outside announces no address, so share codes and
+  // holder hints are built from this port and the machine's own addresses.
+  m_storageListenPort = cfg.value(QStringLiteral("listen-port")).toInt();
+  if (m_storageListenPort <= 0) {
+    m_storageListenPort = 30000 + static_cast<int>(QRandomGenerator::global()->bounded(20000));
+    cfg.insert(QStringLiteral("listen-port"), m_storageListenPort);
+  }
   const QString cfgJson = QString::fromUtf8(QJsonDocument(cfg).toJson(QJsonDocument::Compact));
 
   const bool created = modules().storage_module.init(cfgJson);
-  // init() fails when a node already exists (Basecamp's package downloader
-  // runs one): attach to it. libstorageVersion() only answers when there is
-  // a node to ask.
-  m_storageAttached = !created && modules().storage_module.libstorageVersion().success;
+  // init() also fails when a node already exists (Basecamp's package
+  // downloader runs one): attach to it. network() only answers when there is
+  // a node; libstorageVersion() answers without one.
+  m_storageAttached = !created && modules().storage_module.network().success;
   if (m_storageAttached)
     m_storageListenPort = 0;  // not our config: we don't know that node's port
   if (!created && !m_storageAttached) {
@@ -2483,11 +2495,25 @@ void ForumerBackend::dialHolder(const std::string &cid, const fc::sync::MediaHin
 }
 
 // "attach images": the system's own file picker, run as a separate program
-// (osascript on macOS, zenity or kdialog on Linux). A dialog opened from the
-// view would take Basecamp's offscreen view down with it.
+// (osascript on macOS, PowerShell on Windows, zenity or kdialog on Linux). A
+// dialog opened from the view would take Basecamp's offscreen view down with it.
+#ifdef Q_OS_WIN
+// By full path: a bare name would also be looked up in the working folder.
+static QString windowsProgram(const QString &relative) {
+  const QString path = QDir::fromNativeSeparators(
+      qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows"))) + QLatin1Char('/') + relative;
+  return QFileInfo::exists(path) ? path : QString();
+}
+static QString powershell() {
+  return windowsProgram(QStringLiteral("System32/WindowsPowerShell/v1.0/powershell.exe"));
+}
+#endif
+
 bool ForumerBackend::pickerAvailable() const {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS)
   return true;
+#elif defined(Q_OS_WIN)
+  return !powershell().isEmpty();
 #else
   return !QStandardPaths::findExecutable(QStringLiteral("zenity")).isEmpty() ||
          !QStandardPaths::findExecutable(QStringLiteral("kdialog")).isEmpty();
@@ -2503,7 +2529,7 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
     return QString();   // already open
   QString program;
   QStringList args;
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS)
   program = QStringLiteral("/usr/bin/osascript");
   args << QStringLiteral("-e")
        << QStringLiteral("set fs to choose file with prompt \"Attach images or a video to your post\" of type "
@@ -2513,6 +2539,22 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
        << QStringLiteral("-e") << QStringLiteral("set out to out & POSIX path of f & linefeed")
        << QStringLiteral("-e") << QStringLiteral("end repeat")
        << QStringLiteral("-e") << QStringLiteral("return out");
+#elif defined(Q_OS_WIN)
+  program = powershell();
+  if (program.isEmpty())
+    return QStringLiteral("No file picker on this system: drop the images on the composer");
+  // A fixed script, one path per line in UTF-8 without a byte order mark. The
+  // invisible topmost owner keeps the dialog from opening behind Basecamp.
+  args << QStringLiteral("-NoProfile") << QStringLiteral("-STA") << QStringLiteral("-Command")
+       << QStringLiteral("$ErrorActionPreference = 'Stop'; "
+                         "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
+                         "Add-Type -AssemblyName System.Windows.Forms; "
+                         "$owner = New-Object System.Windows.Forms.Form; $owner.TopMost = $true; "
+                         "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+                         "$d.Title = 'Attach images or a video to your post'; $d.Multiselect = $true; "
+                         "$d.Filter = 'Images and videos|*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.webm'; "
+                         "if ($d.ShowDialog($owner) -ne [System.Windows.Forms.DialogResult]::OK) { exit 1 }; "
+                         "$d.FileNames | ForEach-Object { [Console]::Out.WriteLine($_) }");
 #else
   if (!QStandardPaths::findExecutable(QStringLiteral("zenity")).isEmpty()) {
     program = QStringLiteral("zenity");
@@ -2578,14 +2620,21 @@ QString ForumerBackend::openVideo(QString url) {
   const QString suffix = info.suffix().toLower();
   if (suffix != QLatin1String("mp4") && suffix != QLatin1String("webm"))
     return QStringLiteral("That isn't a video this app can open");
-#ifdef Q_OS_MACOS
+  QString target = real;
+#if defined(Q_OS_MACOS)
   const QString program = QStringLiteral("/usr/bin/open");
+#elif defined(Q_OS_WIN)
+  // Explorer hands the file to the player registered for it.
+  const QString program = windowsProgram(QStringLiteral("explorer.exe"));
+  if (program.isEmpty())
+    return QStringLiteral("No video player found. The file is at %1").arg(real);
+  target = QDir::toNativeSeparators(real);
 #else
   const QString program = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
   if (program.isEmpty())
     return QStringLiteral("No video player found. The file is at %1").arg(real);
 #endif
-  if (!QProcess::startDetached(program, QStringList{real}))
+  if (!QProcess::startDetached(program, QStringList{target}))
     return QStringLiteral("Couldn't start the system player");
   return QString();
 }
@@ -3776,7 +3825,7 @@ QStringList ForumerBackend::storePeers() const {
     return custom.split(QLatin1Char(','), Qt::SkipEmptyParts);
   if (networkPreset() == QLatin1String("logos.test"))
     // The logos.test fleet (cluster 2), from the logos.test preset of
-    // logos-delivery at the revision delivery_module v0.4.0 pins. Override with
+    // logos-delivery at the revision delivery_module v0.4.2 pins. Override with
     // FORUMER_STORE_PEERS if they change.
     return {
         QStringLiteral("/dns4/node-01.do-ams3.logos.test.status.im/tcp/30303/p2p/16Uiu2HAmN2cCRGr3UWnuvrguHWGPbey2KjCwiCRHE1ELYiPob9uH"),
@@ -3788,7 +3837,7 @@ QStringList ForumerBackend::storePeers() const {
     };
   // The logos.dev fleet (cluster 3), redeployed for Testnet v0.4: the six store
   // nodes of the logos.dev preset of logos-delivery, at the revision
-  // delivery_module v0.4.0 pins.
+  // delivery_module v0.4.2 pins.
   return {
       QStringLiteral("/dns4/delivery-01.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmQabBHENv6kgCHAT8Cic517WQqE6RRtrmKVRCDVfazVNj"),
       QStringLiteral("/dns4/delivery-02.do-ams3.logos.dev.status.im/tcp/30303/p2p/16Uiu2HAmHCgyhHbfhoSdWcsU1ka7Dpx9ZEXfi2qDqSGL2RwnNv4t"),

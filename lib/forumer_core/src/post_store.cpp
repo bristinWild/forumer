@@ -4,7 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <cstdio>
+#include <fstream>
 #include <system_error>
 #include <utility>
 
@@ -210,7 +210,8 @@ std::unique_ptr<PostStore> PostStore::open(const std::filesystem::path& file, st
         return fail("can't create " + file.parent_path().string() + ": " + ec.message());
     // Create the file empty and owner-only before SQLite writes anything.
     if (!std::filesystem::exists(file, ec)) {
-        if (FILE* f = std::fopen(file.string().c_str(), "ab")) std::fclose(f);
+        // Through the path itself: fopen() would misread a non-ASCII folder on Windows.
+        std::ofstream create(file, std::ios::binary | std::ios::app);
     }
     restrictFiles(file);
 
