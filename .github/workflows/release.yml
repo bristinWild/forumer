@@ -42,7 +42,7 @@ jobs:
           # prebuilt Logos SDK, Qt and modules instead of compiling them.
           extra-conf: |
             extra-substituters = https://cache.nix.logos.co/public
-            extra-trusted-public-keys = public:l4HrXgL4nw246+LBh2SOJyhz64BoGegOYLheT/iIAPU=
+            extra-trusted-public-keys = public:zaDAOkd+E3cQyFm9J7qejQYd9HoLJc1SJvnk68hNWeI=
       - name: Build portable package
         # Downloads from the binary caches occasionally drop mid-transfer:
         # retry, and build anything that still can't be fetched (--fallback).
