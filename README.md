@@ -10,7 +10,7 @@ Built for [λPrize LP-0026: Forum App](https://github.com/logos-co/lambda-prize/
 
 > **Demo video:** [watch the end-to-end walkthrough](https://youtu.be/Tc-MUpDcn7M) (about 14 min: install from the catalog, accounts, topics and replies, personas, links, offline, history, flood control).
 >
-> **Install in Basecamp:** Settings → Package Repositories → add `https://apps.bristinborah.com/logos-repo.json`, then Package Manager → Social → Forumer → Install. Forumer needs the Delivery module v0.3.0 or later. Images need a Basecamp that includes the image provider (https://github.com/logos-co/logos-basecamp/pull/514).
+> **Install in Basecamp:** Settings → Package Repositories → add `https://apps.bristinborah.com/logos-repo.json`, then Package Manager → Social → Forumer → Install. Forumer needs the Delivery module 0.4.2 or a later 0.4 version, which Package Manager installs with it. **On Windows** the steps differ: see [Windows](docs/windows.md). Images need a Basecamp that includes the image provider (https://github.com/logos-co/logos-basecamp/pull/514).
 
 > **Status:** working and in active development. This README describes what is built today. Planned features are marked **(planned)**. The original design document is kept in [`docs/Forumer-description.md`](docs/Forumer-description.md).
 
@@ -630,7 +630,7 @@ Forumer targets **Logos Testnet v0.4**. It declares **Delivery Module ~0.4.2** a
 
 **Not supported**
 - **Delivery 0.3.x.** The store-sync wire format of 0.4 is not compatible with it. Use Forumer 0.2.7 there.
-- **Windows.** Delivery 0.4.0 has no Windows build with RLN, so it does not load there.
+- **The official Delivery package on Windows.** It requires RLN modules that have no Windows build ([logos-rln-module #17](https://github.com/logos-co/logos-rln-module/issues/17)). The Forumer release carries a Delivery build that installs there: see [Windows](docs/windows.md).
 
 **If Package Manager shows DOWNGRADE** on the Delivery row, the install would replace a newer Delivery module that you already have. Do not force it. Install the release `.lgx` from [Releases](https://github.com/bristinWild/forumer/releases) instead.
 

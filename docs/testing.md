@@ -15,16 +15,16 @@ This document separates **source-level checks**, **unit tests**, **integration r
 | Headless view | `nix build .#integration-test -L` | QML launch/navigation smoke tests. |
 | Local module | `nix build -L` | Native Logos module build. |
 | Standalone | `nix build .#ui-dev -L` | Standalone Forumer/host launcher build. |
-| Windows cross-compile | `nix build .#packages.x86_64-windows.lib -L` | Windows DLL cross-build (preferred CI host is Ubuntu). |
-| Windows package | `nix build .#packages.x86_64-windows.lgx -L` | Windows LGX packaging, not an in-Basecamp install test. |
+| Windows package | `nix build .#packages.x86_64-windows.lgx-portable -L` (on x86_64 Linux) | The package a released Basecamp installs. Plain `.lgx` is a `-dev` variant, which only development builds accept. |
+| Delivery for Windows | `nix build .#packages.x86_64-windows.delivery-lgx-portable -L` (on x86_64 Linux) | Delivery with `rln_module` optional. |
 
 ## Automated CI workflows
 
 - `.github/workflows/ci.yml` — core, JS safety guards, image pipeline and native module builds on Linux/macOS.
 - `.github/workflows/e3-ui.yml` — headless QML smoke suite.
 - `.github/workflows/e3-two-node-manual.yml` — **manual**, shared `logos.dev` network; synthetic accounts only; two-node public topic/reply/restart sync and three-node private-forum sync/non-member isolation; only short-lived summary artifact (seven days). **Never treat this as isolated network CI.**
-- `.github/workflows/windows-build.yml` — **manual**, Linux-hosted MinGW cross-build, DLL check and Windows LGX build; seven-day summary, not distributable binary artifact.
-- `.github/workflows/release.yml` — on `v*` tag, package and attach Linux x86_64, macOS arm64, and Windows x86_64 LGX plus SHA256 files; Windows runtime remains **unverified**.
+- `.github/workflows/windows-build.yml` — **manual**, cross-builds the Windows packages on Linux, then installs the released Basecamp on a Windows machine and checks that Forumer loads, opens its database and joins `logos.dev`. It posts nothing.
+- `.github/workflows/release.yml` — on `v*` tag, attach Linux x86_64, macOS arm64 and Windows x86_64 LGX plus SHA256 files, and Delivery for Windows. It fails if a package lacks the variant a released Basecamp installs.
 
 ## Evidence available at documentation time
 
