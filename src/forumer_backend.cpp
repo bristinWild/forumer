@@ -2495,11 +2495,25 @@ void ForumerBackend::dialHolder(const std::string &cid, const fc::sync::MediaHin
 }
 
 // "attach images": the system's own file picker, run as a separate program
-// (osascript on macOS, zenity or kdialog on Linux). A dialog opened from the
-// view would take Basecamp's offscreen view down with it.
+// (osascript on macOS, PowerShell on Windows, zenity or kdialog on Linux). A
+// dialog opened from the view would take Basecamp's offscreen view down with it.
+#ifdef Q_OS_WIN
+// By full path: a bare name would also be looked up in the working folder.
+static QString windowsProgram(const QString &relative) {
+  const QString path = QDir::fromNativeSeparators(
+      qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows"))) + QLatin1Char('/') + relative;
+  return QFileInfo::exists(path) ? path : QString();
+}
+static QString powershell() {
+  return windowsProgram(QStringLiteral("System32/WindowsPowerShell/v1.0/powershell.exe"));
+}
+#endif
+
 bool ForumerBackend::pickerAvailable() const {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS)
   return true;
+#elif defined(Q_OS_WIN)
+  return !powershell().isEmpty();
 #else
   return !QStandardPaths::findExecutable(QStringLiteral("zenity")).isEmpty() ||
          !QStandardPaths::findExecutable(QStringLiteral("kdialog")).isEmpty();
@@ -2515,7 +2529,7 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
     return QString();   // already open
   QString program;
   QStringList args;
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS)
   program = QStringLiteral("/usr/bin/osascript");
   args << QStringLiteral("-e")
        << QStringLiteral("set fs to choose file with prompt \"Attach images or a video to your post\" of type "
@@ -2525,6 +2539,22 @@ QString ForumerBackend::pickImages(QString group, QString forum) {
        << QStringLiteral("-e") << QStringLiteral("set out to out & POSIX path of f & linefeed")
        << QStringLiteral("-e") << QStringLiteral("end repeat")
        << QStringLiteral("-e") << QStringLiteral("return out");
+#elif defined(Q_OS_WIN)
+  program = powershell();
+  if (program.isEmpty())
+    return QStringLiteral("No file picker on this system: drop the images on the composer");
+  // A fixed script, one path per line in UTF-8 without a byte order mark. The
+  // invisible topmost owner keeps the dialog from opening behind Basecamp.
+  args << QStringLiteral("-NoProfile") << QStringLiteral("-STA") << QStringLiteral("-Command")
+       << QStringLiteral("$ErrorActionPreference = 'Stop'; "
+                         "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
+                         "Add-Type -AssemblyName System.Windows.Forms; "
+                         "$owner = New-Object System.Windows.Forms.Form; $owner.TopMost = $true; "
+                         "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+                         "$d.Title = 'Attach images or a video to your post'; $d.Multiselect = $true; "
+                         "$d.Filter = 'Images and videos|*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.webm'; "
+                         "if ($d.ShowDialog($owner) -ne [System.Windows.Forms.DialogResult]::OK) { exit 1 }; "
+                         "$d.FileNames | ForEach-Object { [Console]::Out.WriteLine($_) }");
 #else
   if (!QStandardPaths::findExecutable(QStringLiteral("zenity")).isEmpty()) {
     program = QStringLiteral("zenity");
@@ -2590,14 +2620,21 @@ QString ForumerBackend::openVideo(QString url) {
   const QString suffix = info.suffix().toLower();
   if (suffix != QLatin1String("mp4") && suffix != QLatin1String("webm"))
     return QStringLiteral("That isn't a video this app can open");
-#ifdef Q_OS_MACOS
+  QString target = real;
+#if defined(Q_OS_MACOS)
   const QString program = QStringLiteral("/usr/bin/open");
+#elif defined(Q_OS_WIN)
+  // Explorer hands the file to the player registered for it.
+  const QString program = windowsProgram(QStringLiteral("explorer.exe"));
+  if (program.isEmpty())
+    return QStringLiteral("No video player found. The file is at %1").arg(real);
+  target = QDir::toNativeSeparators(real);
 #else
   const QString program = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
   if (program.isEmpty())
     return QStringLiteral("No video player found. The file is at %1").arg(real);
 #endif
-  if (!QProcess::startDetached(program, QStringList{real}))
+  if (!QProcess::startDetached(program, QStringList{target}))
     return QStringLiteral("Couldn't start the system player");
   return QString();
 }
