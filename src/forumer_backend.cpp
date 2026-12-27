@@ -46,6 +46,7 @@
 // Forumer's own engine (lib/forumer_core).
 #include "forumer_core/crypto.h"
 #include "forumer_core/digest_plan.h"
+#include "forumer_core/enr.h"
 #include "forumer_core/flood.h"
 #include "forumer_core/redact.h"
 #include "forumer_core/forums.h"
@@ -307,6 +308,8 @@ void ForumerBackend::bootstrap() {
         m_connectionState = data.at(0).toString();
         logEvent("connection state -> " + m_connectionState.toStdString());
         refreshStatus();
+        if (m_sharedNode && !m_nodeNetworkKnown)
+          QTimer::singleShot(0, this, [this]() { readNodeNetwork(); });
       });
 
   // Inbound payloads. Plain relay (data[1] is the content topic) is the path
@@ -348,6 +351,11 @@ void ForumerBackend::bootstrap() {
   // handed back. Plain-send events lead with the request id; channel events
   // lead with the channel id and carry the request id second.
   modules().delivery_module.on("messagePropagated", [this](const QVariantList &data) {
+    // Any message getting out (a digest too) shows the RLN membership works.
+    if (rlnWaiting()) {
+      logEvent("rln: a message went out, the membership is active");
+      setRlnWaiting(false);
+    }
     settleSend(data.value(0).toString(), QStringLiteral("propagated"), QString());
   });
   modules().delivery_module.on("messageSent", [this](const QVariantList &data) {
@@ -380,9 +388,10 @@ void ForumerBackend::bootstrap() {
   // shape, which binds fixed ports — two instances on one machine collide.
   //
   // The network: logos.dev unless chosen otherwise (Settings → network).
-  // logos.test runs RLN and refuses to start a node without an active RLN
-  // membership (registered on the LEZ testnet); logos.dev runs without it.
-  // The two are separate fleets: peers only see others on the same one.
+  // logos.test runs RLN: the node starts, and Delivery's RLN modules get it a
+  // free membership, but nothing it sends goes out until that is active.
+  // logos.dev runs without RLN. The two are separate fleets: peers only see
+  // others on the same one.
   //
   // pluginKadDiscovery off: since v0.4.2 delivery_module runs peer discovery
   // on libp2p_module by default, and a node on either network then fails to
@@ -398,6 +407,8 @@ void ForumerBackend::bootstrap() {
   logEvent("network: " + networkPreset().toStdString());
   setNetwork(networkPreset());
   setNetworkNext(networkPreset());
+  m_cluster = networkPreset() == QLatin1String("logos.test") ? kClusterTest : kClusterDev;
+  setRlnWaiting(m_cluster == kClusterTest);
 
   LogosResult created = modules().delivery_module.createNode(cfgJson);
   if (!created.success) {
@@ -406,6 +417,12 @@ void ForumerBackend::bootstrap() {
     // fire for us then — join directly.
     logEvent("createNode failed (node may already be running): " +
              created.getError().toStdString());
+    // That node keeps the network it was created with, whatever we chose.
+    m_sharedNode = true;
+    setNetwork(QString());   // unknown until the node says
+    setRlnWaiting(false);
+    m_cluster = 0;
+    readNodeNetwork();
     joinForum();
     return;
   }
@@ -527,6 +544,26 @@ void ForumerBackend::joinForum() {
   joinForumTopics();   // the unlocked account's private forums
   if (!m_storeStarted)
     QTimer::singleShot(kStoreStartDelayMs, this, [this]() { startStoreHistory(); });
+}
+
+void ForumerBackend::readNodeNetwork() {
+  QPointer<ForumerBackend> self(this);
+  modules().delivery_module.getNodeInfoAsync(QStringLiteral("ENR"), [self](LogosResult r) {
+    if (!self || self->m_nodeNetworkKnown || !r.success)
+      return;
+    QString enr = r.value.toString().trimmed();
+    enr.remove(QLatin1Char('"'));
+    const auto cluster = fc::enrCluster(enr.toStdString());
+    if (!cluster)
+      return;
+    self->m_nodeNetworkKnown = true;
+    self->m_cluster = *cluster;
+    self->setNetwork(*cluster == kClusterTest  ? QStringLiteral("logos.test")
+                     : *cluster == kClusterDev ? QStringLiteral("logos.dev")
+                                               : QStringLiteral("cluster %1").arg(*cluster));
+    self->setRlnWaiting(*cluster == kClusterTest);
+    logEvent("network in use by the shared node: " + self->network().toStdString());
+  });
 }
 
 void ForumerBackend::pollConnectionStatus() {
@@ -3816,14 +3853,16 @@ void ForumerBackend::historyRoundDone() {
 // newcomer would answer requests that were settled days ago.
 
 int ForumerBackend::deliveryCluster() const {
-  return networkPreset() == QLatin1String("logos.test") ? 2 : 3;
+  return m_cluster;
 }
 
 QStringList ForumerBackend::storePeers() const {
   const QString custom = qEnvironmentVariable("FORUMER_STORE_PEERS").trimmed();
   if (!custom.isEmpty())
     return custom.split(QLatin1Char(','), Qt::SkipEmptyParts);
-  if (networkPreset() == QLatin1String("logos.test"))
+  if (m_cluster != kClusterTest && m_cluster != kClusterDev)
+    return {};   // another network: we know no store nodes there
+  if (m_cluster == kClusterTest)
     // The logos.test fleet (cluster 2), from the logos.test preset of
     // logos-delivery at the revision delivery_module v0.4.2 pins. Override with
     // FORUMER_STORE_PEERS if they change.

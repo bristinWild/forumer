@@ -89,7 +89,7 @@ These protect against messages that carry no signature, such as digests, range r
 - New keys are cheap to make. Layers 1 and 3 slow a spammer down; they do not stop one.
 - Layer 5 and the digest budgets are per node. A flooder can still use many nodes.
 - Transport-level rate limiting is not implemented. The Delivery module's own limits are not controlled by Forumer.
-- Rate-Limiting Nullifiers (RLN) in Logos Delivery v0.3 would replace layer 3 with a cryptographic per-member limit. Not yet used.
+- Rate-Limiting Nullifiers (RLN) could replace layer 3 with a cryptographic per-member limit. Forumer does not rely on it: Logos Delivery attaches RLN proofs on `logos.test`, but nodes there do not check incoming ones yet, and `logos.dev` runs without RLN.
 
 ## 6. Media and images
  

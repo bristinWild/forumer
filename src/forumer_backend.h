@@ -313,6 +313,10 @@ private:
   // (dataDir()/network), else "logos.dev".
   QString networkPreset() const;
 
+  // Asks a Delivery node we did not create which network it is on, and shows
+  // that one instead of our own choice.
+  void readNodeNetwork();
+
   // Push every identity PROP from the store + unlocked account. The single
   // place those PROPs are written.
   void publishIdentityState();
@@ -383,6 +387,11 @@ private:
 
   bool m_joined = false;
   int m_joinAttempts = 0;
+  static constexpr int kClusterTest = 2;   // logos.test
+  static constexpr int kClusterDev = 3;    // logos.dev
+  int m_cluster = kClusterDev;             // the network in use
+  bool m_sharedNode = false;               // the node was already running
+  bool m_nodeNetworkKnown = false;         // readNodeNetwork() has its answer
   QString m_connectionState;
 
   // In-flight sends of our own posts: delivery_module requestId -> post id.
