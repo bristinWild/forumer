@@ -194,8 +194,7 @@ Page {
     Section {
         // Basecamp's apps share one Delivery node, which keeps its network until
         // Basecamp quits: closing and reopening Forumer changes nothing.
-        readonly property bool pending: settings.store.network.length > 0 && settings.store.networkNext.length > 0
-                                        && settings.store.networkNext !== settings.store.network
+        readonly property bool pending: settings.store.networkPending
         title: "choose network"
         caption: pending ? "still on " + settings.store.network : ""
         note: (pending ? "to switch to " + settings.store.networkNext + ", quit basecamp completely, reopen it, and open forumer before other apps.\n\n" : "")

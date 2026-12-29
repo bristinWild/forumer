@@ -1,4 +1,4 @@
-# Forumer architecture and protocol guide (v0.3.2)
+# Forumer architecture and protocol guide (v0.3.3)
 
 > Implementation reference: [`hardening/v0.2.5`](https://github.com/bristinWild/forumer/tree/hardening/v0.2.5), reviewed 2026-10-18. This is an implementation guide, not a claim that all platform/runtime scenarios have been verified. For threat coverage, see [security.md](security.md); for evidence, see [testing.md](testing.md).
 
@@ -93,7 +93,7 @@ These quotas are *local per peer*, not network-level transport throttling. A3's 
 
 ## Deployment and compatibility
 
-`metadata.json` declares Forumer **v0.3.2**, type `ui_qml`, runtime Delivery dependency `~0.4.2`, Storage `^3.1.1`, and `forumer.open` intent. The Nix flake uses logos-module-builder `0.3.2`, with Delivery **v0.4.2** and Storage **v3.2.0** as build inputs. Do not confuse Nix build-time inputs with the versions installed in a target Basecamp runtime.
+`metadata.json` declares Forumer **v0.3.3**, type `ui_qml`, runtime Delivery dependency `~0.4.2`, Storage `^3.1.1`, and `forumer.open` intent. The Nix flake uses logos-module-builder `0.3.2`, with Delivery **v0.4.2** and Storage **v3.2.0** as build inputs. Do not confuse Nix build-time inputs with the versions installed in a target Basecamp runtime.
 
 The release workflow builds installable portable LGX packages for **Linux x86_64**, **macOS arm64** and **Windows x86_64** (cross-built), plus a Delivery build that can be installed on Windows. See [Windows](windows.md) for what works there. A separate, manually triggered workflow builds the Windows packages and runs them in the released Basecamp on a Windows machine.
 

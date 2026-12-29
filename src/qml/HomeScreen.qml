@@ -88,6 +88,14 @@ Item {
                 }
             }
 
+            // Another network was chosen, but Basecamp has not restarted yet.
+            NetworkNotice {
+                Layout.fillWidth: true
+                Layout.leftMargin: 64
+                Layout.rightMargin: 64
+                store: home.store
+            }
+
             // A private forum: its invite link again, and leaving it.
             RowLayout {
                 id: forumBar
