@@ -1,6 +1,6 @@
 # Forumer
 
-> **v0.3.2, for Logos Testnet v0.4:** [Release notes](docs/releases/v0.3.2.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows support is experimental and installs differently: see [Windows](docs/windows.md). Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
+> **v0.3.3, for Logos Testnet v0.4:** [Release notes](docs/releases/v0.3.3.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [E3 integration](docs/e3-testing.md) · [Security](docs/security.md). Windows support is experimental and installs differently: see [Windows](docs/windows.md). Images need a Basecamp that includes the image provider; see [Basecamp compatibility](#delivery-module-compatibility).
 
 **A private, serverless discussion forum for Logos Basecamp.**
 
@@ -134,7 +134,7 @@ Forumer is served pre-built from its own Logos module catalog, [`bristinWild/bri
 2. **Package Manager → Social → Forumer → Install.** The catalogue provides the latest Forumer release. Runtime requirements are `delivery_module` (~0.4.2) and `storage_module` (^3.1.1); Package Manager installs the RLN modules that Delivery 0.4 depends on. See [Delivery Module compatibility](#delivery-module-compatibility) if Package Manager reports a conflict.
 3. Open **Forumer** from the sidebar.
 
-Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.2 was tested on Basecamp 0.4.2; on Delivery 0.3.x use Forumer 0.2.7.
+Packages are built for macOS (Apple silicon) and Linux (x86_64). Forumer 0.3.3 was tested on Basecamp 0.4.2; on Delivery 0.3.x use Forumer 0.2.7.
 
 **If the install says "Download failed".** Basecamp downloads `delivery_module` (about 100 MB) from GitHub with the app, and on a slow connection its downloader can give up before it finishes. Two things help:
 

@@ -39,6 +39,9 @@ Item {
     readonly property string followedJson:       hasBackend ? backend.followedDomains   : "[]"
     readonly property string network:            hasBackend && backend.network ? backend.network : ""
     readonly property string networkNext:        hasBackend && backend.networkNext ? backend.networkNext : ""
+    // Another network was chosen, but the node keeps its own until Basecamp quits.
+    readonly property bool   networkPending:     network.length > 0 && networkNext.length > 0
+                                                 && networkNext !== network
     readonly property bool   rlnWaiting:         hasBackend && backend.rlnWaiting === true
     readonly property string quotaJson:          hasBackend && backend.quotaJson ? backend.quotaJson : "{}"
     readonly property string inboxJson:          hasBackend && backend.inboxJson ? backend.inboxJson : "[]"
